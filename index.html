@@ -988,10 +988,12 @@ async function renderFinanzas(){
   const C=D.saldos.cuentas||[], TX=D.tx||[];
   const tiene=C.filter(c=>c.tipo==="efectivo").reduce((a,c)=>a+c.saldo,0), debe=C.filter(c=>c.tipo==="tarjeta").reduce((a,c)=>a+c.debe,0);
   $("fzNeto").textContent=fmt(tiene-debe)+" CAD";
-  $("fzNetoSub").textContent=`Tienes ${fmt(tiene)} · Debes ${fmt(debe)} en tarjetas · Saldos al ${D.saldos.actualizado||"—"}`;
-  $("fzCuentas").innerHTML=C.map(c=>c.tipo==="efectivo"
+  const alDia=C.filter(c=>c.tipo==="tarjeta"&&c.debe<=0), debeR=C.filter(c=>c.tipo==="tarjeta"&&c.debe>0).reduce((a,c)=>a+c.debe,0);   // tarjetas pagadas: no se muestran como deuda
+  $("fzNetoSub").innerHTML=`Tienes ${fmt(tiene)} · `+(debeR>0?`Debes ${fmt(debeR)} en tarjetas`:`<span style="color:var(--pos)">✓ Tarjetas al día${debe<0?" (a favor "+fmt(-debe)+")":""}</span>`)+` · Saldos al ${esc(D.saldos.actualizado||"—")}`;
+  $("fzCuentas").innerHTML=C.filter(c=>!(c.tipo==="tarjeta"&&c.debe<=0)).map(c=>c.tipo==="efectivo"
     ?`<div class="card fz-acc"><div class="n">${esc(c.nombre)}</div><div class="v">${fmt(c.saldo)}</div><div class="t">${esc(c.nota)}</div></div>`
-    :`<div class="card fz-acc"><div class="n">${esc(c.nombre)}</div><div class="v fz-debt">Debes ${fmt(c.debe)}</div><div class="t">Disponible ${fmt(c.limite-c.debe)} de ${fmt(c.limite)}${c.nota?" · "+esc(c.nota):""}</div><div class="fz-meter"><span style="width:${Math.min(100,c.debe/c.limite*100)}%"></span></div></div>`).join("");
+    :`<div class="card fz-acc"><div class="n">${esc(c.nombre)}</div><div class="v fz-debt">Debes ${fmt(c.debe)}</div><div class="t">Disponible ${fmt(c.limite-c.debe)} de ${fmt(c.limite)}${c.nota?" · "+esc(c.nota):""}</div><div class="fz-meter"><span style="width:${Math.min(100,c.debe/c.limite*100)}%"></span></div></div>`).join("")
+    +(alDia.length?`<div class="card fz-acc"><div class="n">Tarjetas al día</div><div class="v" style="color:var(--pos)">✓ No debes nada</div><div class="t">${alDia.map(c=>esc(c.nombre)+(c.debe<0?" (a favor "+fmt(-c.debe)+")":"")).join(" · ")}</div></div>`:"");
   const pintar=()=>{
     document.querySelectorAll("#fzFilt button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.p===fzPeriodo));
     const hoy=new Date();hoy.setHours(0,0,0,0);let desde=null;
