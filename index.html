@@ -708,6 +708,7 @@ window.FIREBASE_CONFIG = {
 
     <h2>Historial de retiros</h2>
     <div class="card"><div id="retirosList"></div></div>
+    <div id="extrasBox"></div>
   </section>
 
   <!-- ===================== DASHBOARD ===================== -->
@@ -852,6 +853,7 @@ function normalizeData(){
   if(!Array.isArray(data.empresas)) data.empresas=[];
   if(!Array.isArray(data.lotes)) data.lotes=[];
   if(!Array.isArray(data.retiros)) data.retiros=[];
+  if(!Array.isArray(data.extras)) data.extras=[];   // otros ingresos (Live, bonos): suman al total, no a las estadísticas por cuenta
   if(!data.ejecucion||typeof data.ejecucion!=="object"||Array.isArray(data.ejecucion)) data.ejecucion={};
   data.papelera=purgar(data.papelera);
   data.lotes.forEach(l=>{ if(!l.cuentas) l.cuentas=[]; if(l.fondeadas===undefined) l.fondeadas=l.cuentas.length; });
@@ -874,7 +876,7 @@ function save(){ persist(); renderAll(); }
 
 /* Copia limpia y normalizada de los datos (sin undefined, sin metadatos) */
 function cleanData(d){
-  const c=JSON.parse(JSON.stringify({empresas:d.empresas||[],lotes:d.lotes||[],retiros:d.retiros||[],papelera:purgar(d.papelera),ejecucion:d.ejecucion||{}}));
+  const c=JSON.parse(JSON.stringify({empresas:d.empresas||[],lotes:d.lotes||[],retiros:d.retiros||[],extras:d.extras||[],papelera:purgar(d.papelera),ejecucion:d.ejecucion||{}}));
   c.lotes.forEach(l=>{ if(!l.cuentas) l.cuentas=[]; if(l.fondeadas===undefined) l.fondeadas=l.cuentas.length; });
   return c;
 }
@@ -883,7 +885,7 @@ function cleanData(d){
 window.IP={
   getData:()=>cleanData(data),
   applyRemote(remote){
-    data=Object.assign({empresas:[],lotes:[],retiros:[],papelera:[],ejecucion:{}},cleanData(remote));
+    data=Object.assign({empresas:[],lotes:[],retiros:[],extras:[],papelera:[],ejecucion:{}},cleanData(remote));
     normalizeData();
     if(!GUEST){ try{ localStorage.setItem(LS_KEY, JSON.stringify(data)); }catch(e){} }
     renderAll();
@@ -1081,6 +1083,42 @@ function editRetiro(id,campo,val){
   save();
 }
 
+/* ---------- Otros ingresos (pagos que no son retiros de una cuenta: Live, bonos…) ----------
+   Suman al total retirado / ganancia neta / curvas, pero NO a las estadísticas por cuenta. */
+function renderExtras(){
+  const box=document.getElementById("extrasBox"); if(!box) return;
+  const X=data.extras||[], tot=X.reduce((s,x)=>s+(x.monto||0),0);
+  if(GUEST&&!X.length){ box.innerHTML=""; return; }
+  const filas=[...X].sort((a,b)=>b.fecha.localeCompare(a.fecha)).map(x=>
+    `<tr><td>${x.fecha}</td><td><span class="pill emp">${esc(x.empresa||"—")}</span></td><td>${esc(x.concepto||"")}</td>
+     <td style="text-align:right;color:var(--accent-ink)">${fmtUSD(x.monto)}</td>
+     <td class="act">${GUEST?"":`<button class="btn danger" onclick="delExtra('${x.id}')">✕</button>`}</td></tr>`).join("");
+  box.innerHTML=`<details class="addbox" style="margin-top:10px"><summary>Otros ingresos · ${fmtUSD(tot)}${X.length?` (${X.length})`:""}<span class="chev">▾</span></summary>
+    <div class="addbody">
+      <div class="sub" style="margin-bottom:8px">Pagos que no son retiros de una cuenta (Live, bonos). Suman a la ganancia, no a las estadísticas por cuenta.</div>
+      ${X.length?`<table class="rtable"><tbody>${filas}</tbody></table>`:""}
+      ${GUEST?"":`<div class="form" style="margin-top:8px">
+        <div class="field"><label>Fecha</label><input id="xFecha" type="date"></div>
+        <div class="field"><label>Empresa</label><select id="xEmp">${data.empresas.map(e=>`<option>${esc(e)}</option>`).join("")}</select></div>
+        <div class="field"><label>Concepto</label><input id="xConc" placeholder="Pago Live"></div>
+        <div class="field"><label>Monto (USD)</label><input id="xMonto" type="number" min="0" step="0.01"></div>
+        <div class="field"><button class="btn accent" onclick="addExtra()">Agregar</button></div>
+      </div><div class="err" id="xErr"></div>`}
+    </div></details>`;
+}
+function addExtra(){
+  const fecha=$("xFecha").value, empresa=$("xEmp").value, concepto=$("xConc").value.trim(), monto=parseFloat($("xMonto").value);
+  if(!fecha) return showErr("xErr","Ingresa la fecha.");
+  if(!(monto>0)) return showErr("xErr","Ingresa el monto.");
+  data.extras.push({id:uid(),fecha,empresa,concepto:concepto||"Otro ingreso",monto});
+  save();
+}
+function delExtra(id){
+  if(!confirm("¿Borrar este ingreso?")) return;
+  data.extras=data.extras.filter(x=>x.id!==id);
+  save();
+}
+
 function renderRetiros(){
   const box=document.getElementById("retirosList");
   if(!data.retiros.length){ box.innerHTML='<div class="empty">Aún no hay retiros registrados.</div>'; return; }
@@ -1119,12 +1157,13 @@ async function verCertificado(id){
 function renderCajaResumen(){
   const box=document.getElementById("cajaResumen"); if(!box) return;
   const invertido=data.lotes.reduce((s,l)=>s+(l.cantidad||0)*(l.costoUnidad||0),0);
-  const retirado=data.retiros.reduce((s,r)=>s+(r.monto||0),0);
+  const extra=(data.extras||[]).reduce((s,x)=>s+(x.monto||0),0);
+  const retirado=data.retiros.reduce((s,r)=>s+(r.monto||0),0)+extra;
   const neto=retirado-invertido;
   const hinch=data.lotes.reduce((s,l)=>s+(l.cuentas?l.cuentas.length:0),0);
   const st=(v,l,cls)=>`<div class="stat"><div class="k ${cls||""}">${v}</div><div class="l">${l}</div></div>`;
   box.innerHTML=
-    st(fmtUSD(retirado),"Total retirado · "+data.retiros.length+(data.retiros.length===1?" retiro":" retiros"),"money")+
+    st(fmtUSD(retirado),"Total retirado · "+data.retiros.length+(data.retiros.length===1?" retiro":" retiros")+(extra?" + otros "+fmtUSD(extra):""),"money")+
     st(fmtUSD(neto),"Ganancia neta",neto<0?"neg":"money")+
     st(fmtUSD(invertido),"Invertido en cuentas")+
     st(String(hinch),hinch===1?"Cuenta hinchada":"Cuentas hinchadas");
@@ -1257,8 +1296,10 @@ function metrics(R){
   const inR=f=>(!R.from||f>=R.from)&&(!R.to||f<=R.to);
   const costo=l=>l.cantidad*l.costoUnidad;
   const L=data.lotes.filter(l=>inR(l.fecha)), T=data.retiros.filter(r=>inR(r.fecha));
+  const X=(data.extras||[]).filter(x=>inR(x.fecha));                 // otros ingresos: entran al flujo, no a las estadísticas por cuenta
   const capL=data.lotes.filter(l=>!R.to||l.fecha<=R.to);
-  const invertido=L.reduce((s,l)=>s+costo(l),0), retirado=T.reduce((s,r)=>s+r.monto,0), neto=retirado-invertido;
+  const retCtas=T.reduce((s,r)=>s+r.monto,0), extra=X.reduce((s,x)=>s+x.monto,0);
+  const invertido=L.reduce((s,l)=>s+costo(l),0), retirado=retCtas+extra, neto=retirado-invertido;
   const capital=capL.reduce((s,l)=>s+costo(l),0);
   const roi=capital>0?100*neto/capital:0;
   const compradas=L.reduce((s,l)=>s+l.cantidad,0);
@@ -1269,8 +1310,8 @@ function metrics(R){
   const tasaHinch=fondeadas>0?100*hinchadas/fondeadas:0;
   const costoPorHinch=hinchadas>0?invertido/hinchadas:null;
   const multiplo=invertido>0?retirado/invertido:null;
-  const retMedio=hinchCap>0?retirado/hinchCap:null;                 // generado en promedio por cuenta hinchada (suma de todos sus retiros)
-  const retProm=T.length>0?retirado/T.length:null;                  // promedio por retiro individual
+  const retMedio=hinchCap>0?retCtas/hinchCap:null;                  // generado en promedio por cuenta hinchada (suma de todos sus retiros)
+  const retProm=T.length>0?retCtas/T.length:null;                 // promedio por retiro individual
   const retPorCta=hinchCap>0?T.length/hinchCap:null;                // cuántos retiros lleva cada cuenta, en promedio
   const porCta={};
   T.forEach(r=>{ const k=r.loteId+"|"+r.cuentaNum; const c=porCta[k]=porCta[k]||{loteId:r.loteId,num:r.cuentaNum,tot:0,n:0}; c.tot+=r.monto; c.n++; });
@@ -1279,15 +1320,15 @@ function metrics(R){
   // por mes (solo lo del periodo) -> mejor mes
   const meses={};
   L.forEach(l=>{ const k=l.fecha.slice(0,7); (meses[k]=meses[k]||{g:0,i:0}).g+=costo(l); });
-  T.forEach(r=>{ const k=r.fecha.slice(0,7); (meses[k]=meses[k]||{g:0,i:0}).i+=r.monto; });
+  [...T,...X].forEach(r=>{ const k=r.fecha.slice(0,7); (meses[k]=meses[k]||{g:0,i:0}).i+=r.monto; });
   const mesesArr=Object.keys(meses).sort().map(k=>({mes:k,g:meses[k].g,i:meses[k].i,neto:meses[k].i-meses[k].g}));
   const mejorMes=mesesArr.slice().sort((a,b)=>b.neto-a.neto)[0];
   // referencia fija: mes actual y año actual (independientes del filtro; se muestran con el filtro en "Todo")
   const now=new Date(), Y=now.getFullYear(), M=now.getMonth();
-  const flujo=(a,b)=>{ let g=0,i=0; data.lotes.forEach(l=>{ if(l.fecha>=a&&l.fecha<=b) g+=costo(l); }); data.retiros.forEach(r=>{ if(r.fecha>=a&&r.fecha<=b) i+=r.monto; }); return {g,i,n:i-g}; };
+  const flujo=(a,b)=>{ let g=0,i=0; data.lotes.forEach(l=>{ if(l.fecha>=a&&l.fecha<=b) g+=costo(l); }); [...data.retiros,...(data.extras||[])].forEach(r=>{ if(r.fecha>=a&&r.fecha<=b) i+=r.monto; }); return {g,i,n:i-g}; };
   const fm=flujo(keyF(Y,M,1),keyF(Y,M,31)), fa=flujo(Y+"-01-01",Y+"-12-31");
   // fechas extremas de TODA la data (para acotar dominios)
-  const fechas=[...data.lotes.map(l=>l.fecha),...data.retiros.map(r=>r.fecha)].sort();
+  const fechas=[...data.lotes.map(l=>l.fecha),...data.retiros.map(r=>r.fecha),...(data.extras||[]).map(x=>x.fecha)].sort();
   const firstF=fechas[0]||null, lastF=fechas[fechas.length-1]||null;
   // anualizado
   let dias=0, anualizado=null;
@@ -1305,12 +1346,13 @@ function metrics(R){
   capL.forEach(l=>{ ge(l.empresa).cap+=costo(l); });
   L.forEach(l=>{ const e=ge(l.empresa); e.inv+=costo(l); e.comp+=l.cantidad; e.fond+=(l.fondeadas||0); e.hin+=l.cuentas.length; });
   T.forEach(r=>{ const l=data.lotes.find(x=>x.id===r.loteId); if(l) ge(l.empresa).ret+=r.monto; });
+  X.forEach(x=>{ if(E[x.empresa]) E[x.empresa].ret+=x.monto; });
   const empArr=Object.keys(E).filter(e=>E[e].cap>0&&(todo||E[e].inv>0||E[e].ret>0)).map(e=>{ const x=E[e], n=x.ret-x.inv;
     return {emp:e,...x,neto:n,roi:100*n/x.cap,fondeoRate:x.comp>0?100*x.fond/x.comp:null,hinchRate:x.fond>0?100*x.hin/x.fond:null}; });
   // curva de capital (ganancia neta acumulada DENTRO del periodo, en escala de tiempo real)
   const byDay={};
   L.forEach(l=>{ (byDay[l.fecha]=byDay[l.fecha]||{c:0,r:0}).c+=costo(l); });
-  T.forEach(r=>{ (byDay[r.fecha]=byDay[r.fecha]||{c:0,r:0}).r+=r.monto; });
+  [...T,...X].forEach(r=>{ (byDay[r.fecha]=byDay[r.fecha]||{c:0,r:0}).r+=r.monto; });
   let acc=0;
   const eq=Object.keys(byDay).sort().map(f=>{ const d=byDay[f]; acc+=d.r-d.c; return {f,t:parseFecha(f).getTime(),v:acc,c:d.c,r:d.r}; });
   const incHoy=(!R.from||R.from<=hoy)&&(!R.to||R.to>=hoy);
@@ -1330,7 +1372,7 @@ function metrics(R){
           mo++; if(mo>12){ mo=1; y++; }
         }
         L.forEach(l=>{ const r=filas[idx[l.fecha.slice(0,7)]]; if(r) r.g+=costo(l); });
-        T.forEach(t=>{ const r=filas[idx[t.fecha.slice(0,7)]]; if(r) r.i+=t.monto; });
+        [...T,...X].forEach(t=>{ const r=filas[idx[t.fecha.slice(0,7)]]; if(r) r.i+=t.monto; });
         if(filas.length>12){ recortado=true; filas=filas.slice(-12); }
       }else{
         gran="sem";
@@ -1343,7 +1385,7 @@ function metrics(R){
           filas.push({k:"w"+filas.length,lbl:fx(d1),yr:String(d1.getFullYear()),jan:d1.getMonth()===0&&d1.getDate()<=7,title:t+" "+d2.getFullYear(),i:0,g:0});
         }
         const put=(f,key,v)=>{ const r=filas[Math.floor(Math.round((parseFecha(f).getTime()-s0.getTime())/864e5)/7)]; if(r) r[key]+=v; };
-        L.forEach(l=>put(l.fecha,"g",costo(l))); T.forEach(t=>put(t.fecha,"i",t.monto));
+        L.forEach(l=>put(l.fecha,"g",costo(l))); [...T,...X].forEach(t=>put(t.fecha,"i",t.monto));
       }
       filas.forEach((r,i)=>{ r.neto=r.i-r.g; r.yrShow=i===0||r.jan; });
     }
@@ -2191,7 +2233,7 @@ function renderAll(){
   fillEmpresaSelects();
   renderLotes();
   fillRetiroLotes();
-  renderRetiros();
+  renderRetiros(); renderExtras();
   renderCajaResumen(); renderGallery();
   calToday(); calMes(); updPap(); renderTicker(); lockGuest();
   if(document.getElementById("dash").classList.contains("active")) renderDash();
@@ -2330,7 +2372,7 @@ renderAll();
   const shareRef=()=>F.doc(db,"users",user.uid,"meta","share");
   const sharedRef=t=>F.doc(db,"shared",t);
   const newToken=()=>{ const a=new Uint8Array(20); crypto.getRandomValues(a); return Array.from(a,b=>b.toString(16).padStart(2,"0")).join(""); };
-  const sharedBody=d=>{ const c=IP.clean(d); return {empresas:c.empresas,lotes:c.lotes,retiros:c.retiros,ownerUid:user.uid,active:true,updatedAt:new Date().toISOString()}; };
+  const sharedBody=d=>{ const c=IP.clean(d); return {empresas:c.empresas,lotes:c.lotes,retiros:c.retiros,extras:c.extras,ownerUid:user.uid,active:true,updatedAt:new Date().toISOString()}; };
   function mirror(payload){                    // copia los cambios al documento del invitado (con un pequeño retraso para no escribir en cada tecla)
     if(!share||!user) return;
     const body=sharedBody(payload), t=share.token;
