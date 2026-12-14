@@ -674,9 +674,11 @@ window.FIREBASE_CONFIG = {
       <button data-p="mes">Este mes</button><button data-p="7">Últimos 7 días</button><button data-p="30">Últimos 30 días</button><button data-p="todo">Todo</button>
       <label><input type="checkbox" id="fzTrading" checked> Incluir evaluaciones de trading</label>
     </div>
+    <div class="card"><h3>Topes del mes</h3><div id="fzTopes"></div></div>
     <div class="fz-kpis" id="fzKpis"></div>
     <div class="card"><h3>¿En qué gasto más?</h3><div id="fzCats"></div></div>
     <div class="card"><h3>Mes a mes: lo que entra vs lo que sale</h3><div class="table-wrap"><table id="fzMeses"></table></div><div class="sub" style="margin-top:8px">Los meses antes de noviembre no tienen todas las tarjetas: sus gastos salen más bajos de lo real.</div></div>
+    <div class="card"><h3>Suscripciones</h3><div class="sub" id="fzSubsTot" style="margin-bottom:8px"></div><div class="table-wrap"><table id="fzSubs"></table></div></div>
     <div class="card"><h3>Gastos más altos</h3><div class="table-wrap"><table id="fzTop"></table></div></div>
     <div class="card"><h3>Últimas transacciones</h3><div class="table-wrap"><table id="fzUlt"></table></div></div>
     <div class="sub" id="fzPie"></div>
@@ -1015,6 +1017,16 @@ async function renderFinanzas(){
     Object.keys(M).sort().reverse().map(m=>{const x=M[m],d=x.i-x.g;return `<tr><td>${fecha(m+"-01").toLocaleDateString("es-CO",{month:"long",year:"numeric"})}</td><td class="n pos">${fmt(x.i)}</td><td class="n">${fmt(x.g)}</td><td class="n fz-hide">${fmt(x.t)}</td><td class="n ${d>=0?"pos":"neg"}">${d>=0?"+":"−"}${fmt(Math.abs(d))}</td></tr>`}).join("");
   $("fzUlt").innerHTML="<tr><th>Fecha</th><th>Comercio</th><th class='fz-hide'>Cuenta</th><th style='text-align:right'>Monto</th></tr>"+
     [...TX].sort((a,b)=>a.f<b.f?1:-1).slice(0,15).map(t=>`<tr><td>${fC(t.f)}</td><td>${esc(t.m)}<div class="tg">${esc(t.k)}${t.n?" · "+esc(t.n):""}</div></td><td class="fz-hide">${esc(t.c)}</td><td class="n ${t.v<0?"pos":""}">${t.v<0?"+"+fmt(-t.v):fmt(t.v)}</td></tr>`).join("");
+  { const h=new Date(), mm=h.getFullYear()+"-"+String(h.getMonth()+1).padStart(2,"0"), quedan=new Date(h.getFullYear(),h.getMonth()+1,0).getDate()-h.getDate();
+    $("fzTopes").innerHTML=(D.topes||[]).map(t=>{const v=TX.filter(x=>x.f.startsWith(mm)&&(t.cats||[]).includes(x.k)).reduce((a,x)=>a+x.v,0), p=v/t.tope*100;
+      const col=p>=100?"var(--red,#dc3c3d)":p>=80?"#c98a00":"";
+      const msg=p>=100?`Te pasaste por ${fmt(v-t.tope)}`:p>=80?`Vas en ${p.toFixed(0)}%: quedan ${fmt(t.tope-v)} para ${quedan} días`:`Quedan ${fmt(t.tope-v)} para ${quedan} días`;
+      return `<div style="display:flex;justify-content:space-between"><b>${esc(t.nombre)}</b><span class="n">${fmt(v)} de ${fmt(t.tope)}</span></div><div class="fz-meter" style="height:10px"><span style="width:${Math.min(100,p)}%;${col?"background:"+col:""}"></span></div><div class="sub" style="margin-top:6px${p>=100?";color:"+col:""}">${msg}</div>`}).join("")||'<div class="sub">Sin topes.</div>';
+    const S=D.subs||[], act=S.filter(s=>s.activa), tot=act.reduce((a,s)=>a+s.monto,0);
+    $("fzSubsTot").textContent=`${act.length} activas · ${fmt(tot)} al mes (aprox) · ${fmt(tot*12)} al año`;
+    $("fzSubs").innerHTML="<tr><th>Suscripción</th><th class='fz-hide'>Último cobro</th><th style='text-align:right'>Monto</th></tr>"+
+      S.map(s=>`<tr style="${s.activa?"":"opacity:.5"}"><td>${esc(s.nombre)}${s.aviso&&s.activa?`<div class="tg" style="color:var(--red,#dc3c3d)">${esc(s.aviso)}</div>`:""}${s.activa?"":'<div class="tg">sin cobros hace +45 días</div>'}</td><td class="fz-hide">${fC(s.ultimo)} · ${esc(s.cuenta)}</td><td class="n">${fmt(s.monto)}</td></tr>`).join("");
+  }
   $("fzPie").textContent=`Actualizado ${D.generado||"—"} · ${TX.length} movimientos · Pagos a tarjetas y transferencias propias no cuentan como gasto.`;
   document.querySelectorAll("#fzFilt button").forEach(b=>b.onclick=()=>{fzPeriodo=b.dataset.p;pintar()});
   $("fzTrading").onchange=pintar;
@@ -1022,7 +1034,7 @@ async function renderFinanzas(){
 }
 function finanzasCerrar(){   // al salir de la sesión: borra todo lo pintado y oculta la pestaña
   document.body.classList.remove("fin-owner");
-  ["fzCuentas","fzKpis","fzCats","fzMeses","fzTop","fzUlt","fzPie"].forEach(id=>{const e=document.getElementById(id); if(e) e.innerHTML="";});
+  ["fzCuentas","fzTopes","fzKpis","fzCats","fzMeses","fzSubs","fzSubsTot","fzTop","fzUlt","fzPie"].forEach(id=>{const e=document.getElementById(id); if(e) e.innerHTML="";});
   const n=document.getElementById("fzNeto"); if(n) n.textContent="—";
   const a=document.querySelector(".panel.active"); if(a&&a.id==="finanzas") tab("dash");
 }
