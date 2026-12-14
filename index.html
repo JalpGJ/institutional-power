@@ -400,6 +400,30 @@
   /* Vista PÚBLICA (sin login ni enlace de invitado): solo Dashboard y Retiros. Flujo de Caja y Playbook ocultos. */
   body.public .tab[data-tab="caja"],body.public .tab[data-tab="playbook"],body.public .tab[data-tab="sistema"],body.public #caja,body.public #playbook,body.public #sistema{display:none !important}
   body.public .owner-only,body.public .editonly,body.public .btn.danger,body.public .rhint{display:none !important}
+  /* FINANZAS PERSONALES: oculta por defecto. Solo aparece con la sesión del dueño (clase fin-owner). Nunca en invitado ni público.
+     Los datos viven en users/{uid}/finanzas/actual (reglas: solo el dueño) y NUNCA se copian a shared/*. */
+  .tab[data-tab="finanzas"],#finanzas{display:none !important}
+  body.fin-owner:not(.guest):not(.public) .tab[data-tab="finanzas"]{display:inline-flex !important}
+  body.fin-owner:not(.guest):not(.public) #finanzas.active{display:block !important}
+  .fz-hero{font-family:var(--font-display);font-size:40px;font-weight:700;letter-spacing:-.5px;margin:4px 0}
+  .fz-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));margin:14px 0}
+  .fz-acc .n{font-size:13px;color:var(--muted)} .fz-acc .v{font-family:var(--font-display);font-size:22px;font-weight:650;margin:4px 0}
+  .fz-acc .t{font-size:12px;color:var(--muted)} .fz-debt{color:var(--red-ink)}
+  .fz-meter{height:6px;background:var(--card2);border-radius:3px;margin-top:8px;overflow:hidden}
+  .fz-meter span{display:block;height:100%;background:var(--blue);border-radius:3px}
+  .fz-filt{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+  .fz-filt button{font:inherit;font-size:13px;padding:6px 12px;border-radius:999px;border:1px solid var(--line2);background:var(--card);color:var(--ink);cursor:pointer}
+  .fz-filt button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  .fz-filt label{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center;margin-left:auto}
+  .fz-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px}
+  .fz-row{display:grid;grid-template-columns:170px 1fr 96px;gap:10px;align-items:center;font-size:13px;padding:4px 6px;border-radius:8px}
+  .fz-row:hover{background:var(--card2)}
+  .fz-row .b{height:14px;background:var(--blue);border-radius:0 4px 4px 0;min-width:2px}
+  .fz-row .a{text-align:right;font-variant-numeric:tabular-nums} .fz-row .p{color:var(--muted);font-size:11px}
+  #finanzas .card{margin-bottom:14px} #finanzas h3{font-size:15px;margin-bottom:12px}
+  #finanzas td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  #finanzas .tg{font-size:11px;color:var(--muted)} #finanzas .pos{color:var(--pos)} #finanzas .neg{color:var(--neg)}
+  @media (max-width:560px){.fz-row{grid-template-columns:105px 1fr 80px}.fz-hero{font-size:32px}.fz-hide{display:none}}
   #btnEntrar{background:var(--accent);color:#04120b;border-color:transparent;font-weight:700}
   #btnEntrar:hover{filter:brightness(1.08)}
   body.guest .editonly+h2{margin-top:0}
@@ -639,7 +663,24 @@ window.FIREBASE_CONFIG = {
     <button class="tab" data-tab="caja" onclick="tab('caja')"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg><span>Flujo de Caja</span></button>
     <button class="tab" data-tab="playbook" onclick="tab('playbook')"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span>Playbook</span></button>
     <button class="tab" data-tab="sistema" onclick="tab('sistema')"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg><span>El Sistema</span></button>
+    <button class="tab" data-tab="finanzas" onclick="tab('finanzas')"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Finanzas</span></button>
   </nav>
+
+  <!-- ===================== FINANZAS PERSONALES (solo dueño) ===================== -->
+  <section class="panel" id="finanzas">
+    <div class="card"><div class="sub">Dinero neto (lo que tienes menos lo que debes)</div><div class="fz-hero" id="fzNeto">—</div><div class="sub" id="fzNetoSub">Cargando…</div></div>
+    <div class="fz-grid" id="fzCuentas"></div>
+    <div class="fz-filt" id="fzFilt">
+      <button data-p="mes">Este mes</button><button data-p="7">Últimos 7 días</button><button data-p="30">Últimos 30 días</button><button data-p="todo">Todo</button>
+      <label><input type="checkbox" id="fzTrading" checked> Incluir evaluaciones de trading</label>
+    </div>
+    <div class="fz-kpis" id="fzKpis"></div>
+    <div class="card"><h3>¿En qué gasto más?</h3><div id="fzCats"></div></div>
+    <div class="card"><h3>Mes a mes: lo que entra vs lo que sale</h3><div class="table-wrap"><table id="fzMeses"></table></div><div class="sub" style="margin-top:8px">Los meses antes de noviembre no tienen todas las tarjetas: sus gastos salen más bajos de lo real.</div></div>
+    <div class="card"><h3>Gastos más altos</h3><div class="table-wrap"><table id="fzTop"></table></div></div>
+    <div class="card"><h3>Últimas transacciones</h3><div class="table-wrap"><table id="fzUlt"></table></div></div>
+    <div class="sub" id="fzPie"></div>
+  </section>
 
   <!-- ===================== PLAYBOOK ===================== -->
   <section class="panel" id="playbook">
@@ -924,8 +965,66 @@ function tab(id){
   document.querySelectorAll(".panel").forEach(p=>p.classList.toggle("active",p.id===id));
   if(id==="dash") renderDash();
   if(id==="retiros") renderGallery();
+  if(id==="finanzas") renderFinanzas();
   if(id==="playbook"){ const t=new Date(); calCursor=new Date(t.getFullYear(),t.getMonth(),1); calTrimOverride=false; calSel=null; calMes(); calToday(); }
   window.scrollTo({top:0});
+}
+
+/* =========================================================
+   FINANZAS PERSONALES (solo dueño con sesión; datos en users/{uid}/finanzas/actual)
+========================================================= */
+let fzPeriodo="mes";
+async function renderFinanzas(){
+  const $=s=>document.getElementById(s);
+  if(!IP.finanzas||document.body.classList.contains("guest")||document.body.classList.contains("public")){ tab("dash"); return; }
+  let D; try{ D=await IP.finanzas(); }catch(e){ $("fzNetoSub").textContent="No se pudo cargar ("+(e&&e.code||e)+")."; return; }
+  if(!D||!D.saldos){ $("fzNetoSub").textContent="Todavía no hay datos de finanzas en la nube."; return; }
+  const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const fmt=v=>"$"+Number(v).toLocaleString("en-CA",{minimumFractionDigits:2,maximumFractionDigits:2});
+  const fecha=s=>{const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
+  const fC=s=>fecha(s).toLocaleDateString("es-CO",{day:"numeric",month:"short"});
+  const C=D.saldos.cuentas||[], TX=D.tx||[];
+  const tiene=C.filter(c=>c.tipo==="efectivo").reduce((a,c)=>a+c.saldo,0), debe=C.filter(c=>c.tipo==="tarjeta").reduce((a,c)=>a+c.debe,0);
+  $("fzNeto").textContent=fmt(tiene-debe)+" CAD";
+  $("fzNetoSub").textContent=`Tienes ${fmt(tiene)} · Debes ${fmt(debe)} en tarjetas · Saldos al ${D.saldos.actualizado||"—"}`;
+  $("fzCuentas").innerHTML=C.map(c=>c.tipo==="efectivo"
+    ?`<div class="card fz-acc"><div class="n">${esc(c.nombre)}</div><div class="v">${fmt(c.saldo)}</div><div class="t">${esc(c.nota)}</div></div>`
+    :`<div class="card fz-acc"><div class="n">${esc(c.nombre)}</div><div class="v fz-debt">Debes ${fmt(c.debe)}</div><div class="t">Disponible ${fmt(c.limite-c.debe)} de ${fmt(c.limite)}${c.nota?" · "+esc(c.nota):""}</div><div class="fz-meter"><span style="width:${Math.min(100,c.debe/c.limite*100)}%"></span></div></div>`).join("");
+  const pintar=()=>{
+    document.querySelectorAll("#fzFilt button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.p===fzPeriodo));
+    const hoy=new Date();hoy.setHours(0,0,0,0);let desde=null;
+    if(fzPeriodo==="mes")desde=new Date(hoy.getFullYear(),hoy.getMonth(),1);
+    else if(fzPeriodo!=="todo"){desde=new Date(hoy);desde.setDate(desde.getDate()-Number(fzPeriodo)+1)}
+    const conT=$("fzTrading").checked;
+    const tx=TX.filter(t=>(!desde||fecha(t.f)>=desde)&&t.k!=="Ingreso"&&(conT||t.k!=="Evaluaciones trading"));
+    const total=tx.reduce((a,t)=>a+t.v,0), por={};tx.forEach(t=>por[t.k]=(por[t.k]||0)+t.v);
+    const cats=Object.entries(por).filter(e=>e[1]>0).sort((a,b)=>b[1]-a[1]), sinT=cats.filter(c=>c[0]!=="Evaluaciones trading");
+    const ingresos=TX.filter(t=>(!desde||fecha(t.f)>=desde)&&t.k==="Ingreso").reduce((a,t)=>a-t.v,0);
+    $("fzKpis").innerHTML=[["Gastado en el periodo",fmt(total)],["Entró en el periodo",fmt(ingresos)],["Categoría #1",cats[0]?cats[0][0]:"—"],["#1 sin contar trading",sinT[0]?sinT[0][0]:"—"]]
+      .map(k=>`<div class="kpi"><div class="k">${k[0]}</div><div class="v" style="font-size:20px">${esc(k[1])}</div></div>`).join("");
+    const max=cats[0]?cats[0][1]:1;
+    $("fzCats").innerHTML=cats.length?cats.map(([k,v])=>{const n=tx.filter(t=>t.k===k&&t.v>0).length;
+      return `<div class="fz-row" title="${esc(k)}: ${fmt(v)} · ${n} movimiento${n===1?"":"s"} · ${(v/total*100).toFixed(1)}%"><div>${esc(k)}</div><div><div class="b" style="width:${v/max*100}%"></div></div><div class="a">${fmt(v)}<div class="p">${(v/total*100).toFixed(0)}%</div></div></div>`}).join("")
+      :'<div class="sub">No hay gastos en este periodo.</div>';
+    const top=tx.filter(t=>t.v>0).sort((a,b)=>b.v-a.v).slice(0,7);
+    $("fzTop").innerHTML="<tr><th>Fecha</th><th>Comercio</th><th class='fz-hide'>Categoría</th><th style='text-align:right'>Monto</th></tr>"+
+      top.map(t=>`<tr><td>${fC(t.f)}</td><td>${esc(t.m)}${t.n?`<div class="tg">${esc(t.n)}</div>`:""}</td><td class="fz-hide">${esc(t.k)}</td><td class="n">${fmt(t.v)}</td></tr>`).join("");
+  };
+  const M={};TX.forEach(t=>{const m=t.f.slice(0,7);M[m]=M[m]||{i:0,g:0,t:0};if(t.k==="Ingreso")M[m].i+=-t.v;else{M[m].g+=t.v;if(t.k==="Evaluaciones trading")M[m].t+=t.v}});
+  $("fzMeses").innerHTML="<tr><th>Mes</th><th style='text-align:right'>Entró</th><th style='text-align:right'>Salió</th><th class='fz-hide' style='text-align:right'>De eso, trading</th><th style='text-align:right'>Diferencia</th></tr>"+
+    Object.keys(M).sort().reverse().map(m=>{const x=M[m],d=x.i-x.g;return `<tr><td>${fecha(m+"-01").toLocaleDateString("es-CO",{month:"long",year:"numeric"})}</td><td class="n pos">${fmt(x.i)}</td><td class="n">${fmt(x.g)}</td><td class="n fz-hide">${fmt(x.t)}</td><td class="n ${d>=0?"pos":"neg"}">${d>=0?"+":"−"}${fmt(Math.abs(d))}</td></tr>`}).join("");
+  $("fzUlt").innerHTML="<tr><th>Fecha</th><th>Comercio</th><th class='fz-hide'>Cuenta</th><th style='text-align:right'>Monto</th></tr>"+
+    [...TX].sort((a,b)=>a.f<b.f?1:-1).slice(0,15).map(t=>`<tr><td>${fC(t.f)}</td><td>${esc(t.m)}<div class="tg">${esc(t.k)}${t.n?" · "+esc(t.n):""}</div></td><td class="fz-hide">${esc(t.c)}</td><td class="n ${t.v<0?"pos":""}">${t.v<0?"+"+fmt(-t.v):fmt(t.v)}</td></tr>`).join("");
+  $("fzPie").textContent=`Actualizado ${D.generado||"—"} · ${TX.length} movimientos · Pagos a tarjetas y transferencias propias no cuentan como gasto.`;
+  document.querySelectorAll("#fzFilt button").forEach(b=>b.onclick=()=>{fzPeriodo=b.dataset.p;pintar()});
+  $("fzTrading").onchange=pintar;
+  pintar();
+}
+function finanzasCerrar(){   // al salir de la sesión: borra todo lo pintado y oculta la pestaña
+  document.body.classList.remove("fin-owner");
+  ["fzCuentas","fzKpis","fzCats","fzMeses","fzTop","fzUlt","fzPie"].forEach(id=>{const e=document.getElementById(id); if(e) e.innerHTML="";});
+  const n=document.getElementById("fzNeto"); if(n) n.textContent="—";
+  const a=document.querySelector(".panel.active"); if(a&&a.id==="finanzas") tab("dash");
 }
 
 /* =========================================================
@@ -2475,6 +2574,10 @@ renderAll();
     IP.snapshot=motivo=>addVersion(IP.getData(),motivo); IP.versions=versionsApi(); IP.share=shareApi();
     IP.getCert=async id=>{ try{ const d=await F.getDoc(F.doc(db,"users",user.uid,"certificados",id)); return d.exists()?d.data():null; }catch(e){ console.warn("cert:",e&&e.code||e); return null; } };
     IP.visitas=async()=>{ const q=await F.getDocs(F.query(F.collection(db,"visitas"),F.orderBy("at","desc"),F.limit(5000))); return q.docs.map(d=>{ const x=d.data()||{}; return {tipo:x.tipo,pais:x.pais,codPais:x.codPais,ciudad:x.ciudad,ref:x.ref,at:(x.at&&x.at.toDate)?x.at.toDate().toISOString():(x.at||"")}; }); };
+    // Finanzas personales: doc privado users/{uid}/finanzas/actual. La pestaña solo aparece si las reglas dejan leerlo (= dueño).
+    const finRef=F.doc(db,"users",u.uid,"finanzas","actual");
+    IP.finanzas=async()=>{ const d=await F.getDoc(finRef); return d.exists()?d.data():null; };
+    if(!IP.guest) F.getDoc(finRef).then(d=>{ if(user&&user.uid===u.uid&&d.exists()) document.body.classList.add("fin-owner"); }).catch(()=>{});
     let reconciled=false;
     IP.gate("loading","Sincronizando tus datos…"); IP.gateErr("");
     unsub=F.onSnapshot(ref,{includeMetadataChanges:true},snap=>{
@@ -2499,7 +2602,7 @@ renderAll();
 
   function stop(){
     if(unsub){ unsub(); unsub=null; }
-    IP.setReady(false); IP.setPush(null); IP.showLogout(false); IP.snapshot=null; IP.versions=null; IP.share=null; IP.getCert=null; IP.visitas=null; share=null; clearTimeout(mirrorT);
+    IP.setReady(false); IP.setPush(null); IP.showLogout(false); IP.snapshot=null; IP.versions=null; IP.share=null; IP.getCert=null; IP.visitas=null; IP.finanzas=null; finanzasCerrar(); share=null; clearTimeout(mirrorT);
   }
 
   IP.login=async()=>{
