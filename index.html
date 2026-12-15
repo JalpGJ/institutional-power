@@ -398,6 +398,7 @@
   .shact{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   body.guest .owner-only,body.guest .editonly,body.guest .btn.danger,body.guest .rhint{display:none !important}
   /* Vista PÚBLICA (sin login ni enlace de invitado): solo Dashboard y Retiros. Flujo de Caja y Playbook ocultos. */
+  body.guest .tab[data-tab="caja"],body.guest #caja{display:none !important}   /* 15-dic-2026: el invitado no ve Flujo de Caja */
   body.public .tab[data-tab="caja"],body.public .tab[data-tab="playbook"],body.public .tab[data-tab="sistema"],body.public #caja,body.public #playbook,body.public #sistema{display:none !important}
   body.public .owner-only,body.public .editonly,body.public .btn.danger,body.public .rhint{display:none !important}
   /* FINANZAS PERSONALES: oculta por defecto. Solo aparece con la sesión del dueño (clase fin-owner). Nunca en invitado ni público.
@@ -963,6 +964,7 @@ function parseFecha(s){ const [y,m,d]=s.split("-").map(Number); return new Date(
    TABS
 ========================================================= */
 function tab(id){
+  if((id==="caja"||id==="finanzas")&&document.body.classList.contains("guest")) id="dash";   // invitado: sin Flujo de Caja ni Finanzas
   document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.dataset.tab===id));
   document.querySelectorAll(".panel").forEach(p=>p.classList.toggle("active",p.id===id));
   if(id==="dash") renderDash();
@@ -2390,7 +2392,15 @@ renderAll();
     const gdb=GF.getFirestore(GA.initializeApp(cfg));
     logVisita(GF, gdb, "invitado");
     const gone=m=>{ IP.gate("loading",m||"Este enlace no es válido o ya fue desactivado. Pídele uno nuevo a Andrés."); IP.status("off","Enlace inactivo"); };
-    gone("Esta página es privada. Los enlaces de invitado fueron desactivados.");   // 14-dic-2026: sin enlaces de invitado
+    if(IP.guest==="public"){ gone(); return; }      // la vista pública sigue desactivada (14-dic-2026)
+    GF.onSnapshot(GF.doc(gdb,"shared",IP.guest),{},snap=>{
+      if(!snap.exists()){ if(snap.metadata&&snap.metadata.fromCache) return; gone(); return; }
+      IP.applyRemote(snap.data()); IP.gate(null);
+      IP.status("ok","Invitado · solo lectura","Estás viendo los datos en vivo. No puedes editar nada.");
+    },err=>{
+      console.warn("Firestore invitado:",err&&err.code||err);
+      gone(err&&err.code==="permission-denied"?null:"No se pudieron cargar los datos ("+((err&&err.code)||"error")+"). Recarga la página.");
+    });
     return;
   }
   IP.gate("loading","Conectando…");
@@ -2453,7 +2463,8 @@ renderAll();
     return "rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n"+
       "    function ok(uid){ return request.auth != null && request.auth.uid == uid && request.auth.token.email == \""+em+"\"; }\n"+
       "    match /users/{uid} {\n      allow read, write: if ok(uid);\n      match /{sub=**} { allow read, write: if ok(uid); }\n    }\n"+
-      "    match /shared/{token} {\n      allow read, write: if false;\n    }\n"+
+      "    match /shared/{token} {\n      allow get: if token != 'public' && resource.data.active == true;\n      allow create: if token != 'public' && ok(request.resource.data.ownerUid);\n"+
+      "      allow update: if ok(resource.data.ownerUid) && request.resource.data.ownerUid == resource.data.ownerUid;\n      allow delete: if ok(resource.data.ownerUid);\n    }\n"+
       "    match /visitas/{id} {\n      allow read, delete: if request.auth != null && request.auth.token.email == \""+em+"\";\n      allow update: if false;\n      allow create: if request.resource.data.keys().hasOnly(['at','tipo','pais','codPais','ciudad','ref'])\n        && request.resource.data.at == request.time\n        && request.resource.data.tipo in ['publico','invitado','dueno']\n        && request.resource.data.pais is string && request.resource.data.pais.size() < 60\n        && request.resource.data.codPais is string && request.resource.data.codPais.size() < 6\n        && request.resource.data.ciudad is string && request.resource.data.ciudad.size() < 80\n        && request.resource.data.ref is string && request.resource.data.ref.size() < 300;\n    }\n  }\n}";
   }
   const sumNeto=d=>(d.retiros||[]).reduce((s,r)=>s+(+r.monto||0),0)-(d.lotes||[]).reduce((s,l)=>s+l.cantidad*l.costoUnidad,0);
@@ -2478,8 +2489,8 @@ renderAll();
   const sharedRef=t=>F.doc(db,"shared",t);
   const newToken=()=>{ const a=new Uint8Array(20); crypto.getRandomValues(a); return Array.from(a,b=>b.toString(16).padStart(2,"0")).join(""); };
   const sharedBody=d=>{ const c=IP.clean(d); return {empresas:c.empresas,lotes:c.lotes,retiros:c.retiros,extras:c.extras,ownerUid:user.uid,active:true,updatedAt:new Date().toISOString()}; };
-  function mirror(payload){                    // DESACTIVADO 14-dic-2026: ya no hay enlaces de invitado; no se copia nada a shared/*
-    return;
+  function mirror(payload){                    // copia los cambios al documento del invitado (con un pequeño retraso para no escribir en cada tecla)
+    if(!share||!user) return;
     const body=sharedBody(payload), t=share.token;
     clearTimeout(mirrorT);
     mirrorT=setTimeout(()=>{ if(share&&share.token===t) F.setDoc(sharedRef(t),body).catch(e=>console.warn("Firestore invitado:",e&&e.code||e)); },700);
@@ -2493,7 +2504,6 @@ renderAll();
     return {
       get:loadShare,
       async create(){
-        throw new Error("Los enlaces de invitado están desactivados: la página es solo para el dueño.");
         const old=share&&share.token, token=newToken(), at=new Date().toISOString();
         clearTimeout(mirrorT);
         await F.setDoc(sharedRef(token),sharedBody(IP.getData()));
