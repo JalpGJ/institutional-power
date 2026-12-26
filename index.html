@@ -415,6 +415,12 @@
   #rkBody .kpis{display:flex;gap:12px;flex-wrap:wrap} #rkBody .kpi{flex:1;min-width:200px}
   #rkBody .big{font-size:20px;font-weight:700;font-family:var(--font-display)} #rkBody .note{font-size:13px;color:var(--muted)}
   #rkBody ol,#rkBody ul{padding-left:20px;margin:6px 0}
+  .rk-beta{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber);border-radius:12px;padding:8px 12px;margin:4px 0 10px;font-size:13.5px}
+  .rk-buscar input{width:100%;max-width:420px;background:var(--card2);color:var(--ink);border:1px solid var(--line2);border-radius:10px;padding:8px 12px;font-size:14px;margin-bottom:6px}
+  #rkBody .rk-nav{position:sticky;top:0;z-index:5;display:flex;gap:6px;flex-wrap:wrap;background:var(--bg);padding:8px 0;margin-bottom:4px}
+  #rkBody .rk-nav button{background:var(--card2);color:var(--ink);border:1px solid var(--line2);border-radius:999px;padding:6px 13px;font-size:13px;cursor:pointer}
+  #rkBody .rk-nav button:hover{border-color:var(--accent);color:var(--accent-ink)}
+  #rkBody .card{scroll-margin-top:60px} #rkBody details summary{cursor:pointer;color:var(--accent-ink)} #rkBody details[open]{min-width:260px}
   body.public .owner-only,body.public .editonly,body.public .btn.danger,body.public .rhint{display:none !important}
   /* FINANZAS PERSONALES: oculta por defecto. Solo aparece con la sesión del dueño (clase fin-owner). Nunca en invitado ni público.
      Los datos viven en users/{uid}/finanzas/actual (reglas: solo el dueño) y NUNCA se copian a shared/*. */
@@ -685,7 +691,9 @@ window.FIREBASE_CONFIG = {
 
   <!-- ===================== RANKING DE FIRMAS (dueño + invitado). Datos: users/{uid}/ranking/actual y shared/{token}-ranking ===================== -->
   <section class="panel" id="ranking">
-    <div class="rk-sw" id="rkSw"><button data-m="futuros" class="on">Futuros</button><button data-m="cfd">CFD</button><button data-m="reglas">Empresas de fondeo</button></div>
+    <div class="rk-beta"><b>BETA · en desarrollo.</b> Esta página todavía no está completa: los números y las reglas se siguen revisando y pueden cambiar.</div>
+    <div class="rk-sw" id="rkSw"><button data-m="futuros" class="on">Futuros</button><button data-m="cfd">CFD</button><button data-m="mixto">Mixto (futuros + CFD)</button><button data-m="reglas">Empresas de fondeo</button></div>
+    <div class="rk-buscar"><input id="rkBuscar" type="search" placeholder="Buscar firma o cuenta (ej. Lucid, Apex, Flex)…" autocomplete="off"></div>
     <div class="sub" id="rkFecha"></div>
     <div id="rkBody"><div class="card"><div class="sub">Cargando…</div></div></div>
   </section>
@@ -1010,7 +1018,15 @@ async function renderRanking(){
   document.querySelectorAll("#rkSw button").forEach(b=>{ b.classList.toggle("on",b.dataset.m===rkModo); b.onclick=()=>{ rkModo=b.dataset.m; renderRanking(); }; });
   if(!rkData){ body.innerHTML='<div class="card"><div class="sub">Todavía no hay ranking publicado.</div></div>'; $("rkFecha").textContent=""; return; }
   $("rkFecha").textContent=rkData.fecha?("Actualizado: "+rkData.fecha):"";
-  body.innerHTML=(rkModo==="cfd"?rkData.cfd_html:rkModo==="reglas"?rkData.reglas_html:rkData.fut_html)||'<div class="card"><div class="sub">Sin datos para esta sección.</div></div>';
+  body.innerHTML=({cfd:rkData.cfd_html,reglas:rkData.reglas_html,mixto:rkData.mix_html}[rkModo]||(rkModo==="futuros"?rkData.fut_html:""))||'<div class="card"><div class="sub">Sin datos para esta sección.</div></div>';
+  const q=$("rkBuscar"); q.oninput=rkFiltrar; rkFiltrar();
+}
+function rkFiltrar(){      // buscador: deja solo las filas cuya cuenta/firma contiene el texto (sin tildes ni mayúsculas)
+  const norm=t=>(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  const q=norm(document.getElementById("rkBuscar").value.trim());
+  document.querySelectorAll("#rkBody table").forEach(tb=>{
+    tb.querySelectorAll("tr").forEach((tr,i)=>{ if(i===0||tr.querySelector("th")) return; const c=tr.cells[1]||tr.cells[0]; tr.style.display=!q||norm(c.textContent).includes(q)||norm(tr.cells[0].textContent).includes(q)?"":"none"; });
+  });
 }
 
 /* =========================================================
