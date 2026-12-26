@@ -445,7 +445,7 @@
 
     var el = function (x) { return document.getElementById(id(x)); };
     var sel = el('cta'), q = el('q');
-    var retiro = 'min', periodo = 3;
+    var retiro = 'min', periodo = 3, modoRk = false;   // modoRk = usar el plan EXACTO del ranking (no el de las casillas)
 
     function llenar(filtro) {
       var f = (filtro || '').toLowerCase().split(/\s+/).filter(Boolean);
@@ -468,6 +468,11 @@
       return { grande: el('gr').checked, tpGrande: g('tpg') || 3400, slGrande: g('slg') || 2000, cGrande: Math.max(1, Math.round(g('cg') || 10)),
         tpChico: g('tpc') || 150, slChico: g('slc') || 450, cChico: Math.max(1, Math.round(g('cc') || 5)), retiro: retiro,
         nf: Math.max(1, Math.round(g('nf') || 3)) };
+    }
+
+    function planActivo(e, F, u) {
+      var b = datos.fondeadas[e.fund].best;
+      return modoRk && b ? polDeRanking(b.pol, F) : polUsuario(u, F);
     }
 
     function infoCuenta(e, F) {
@@ -501,6 +506,12 @@
       if (F.n && u.tpChico < F.q - 1e-9) notas.push('Ojo: con objetivo de ' + $m(u.tpChico) + ' un día ganado NO cuenta como día mínimo (la cuenta pide al menos ' + $m(F.q) + ').');
       if (!F.n) notas.push('Esta cuenta no pide días mínimos: después del día grande se sigue con días chicos y se pide el retiro el primer día que se pueda.');
       if (F.cons) notas.push('Esta cuenta tiene consistencia: si un día pesa demasiado, se hacen días chicos de "arreglo" hasta poder retirar (como el motor).');
+      if (modoRk) {
+        var b = datos.fondeadas[porId[sel.value].fund].best;
+        notas = ['<b>Usando el plan exacto del ranking:</b> ' + esc(planRankingTxt(b.pol, F)) +
+          (polDeRanking(b.pol, F).emb ? '' : ' Cada trade apunta a lo que falta para el retiro (con el tope de consistencia de la cuenta) y el stop es todo el margen, recortado al límite diario.') +
+          ' Si cambias el objetivo, el stop o el retiro, pasa a usar tu plan de las casillas.'];
+      }
       el('caps').innerHTML = '<div class="cap">' + notas.join('<br>') + '</div>';
       el('retn').textContent = retiro === 'min'
         ? 'Pides el retiro el primer día permitido y sacas el mínimo (' + $m(F.minpay) + '); el resto se queda como colchón.'
@@ -513,6 +524,7 @@
 
     function seccionA(e, F, u, rU, rB, best) {
       var dU = dinero(e, rU), dB = rB ? dinero(e, rB) : null;
+      u = Object.assign({}, u, { grande: planActivo(e, F, u).emb && !planActivo(e, F, u).sinGrande });
       var x = function (v) { return v === null || v === undefined ? '—' : '$' + v.toFixed(2); };
       var gan = function (v) { return v === null || v === undefined ? '—' : '<span class="' + (v >= 0 ? 'pos' : 'neg') + '">' + $m(v) + '</span>'; };
       var h = '<h3>A · Matemática (moneda justa, 10,000 simulaciones)</h3>' +
@@ -526,8 +538,8 @@
         kpi('Se queman sin cobrar (de 10 evals)', f1(dU.quem), 'no pasan o se queman antes del 1.er retiro') +
         kpi('Retiros por fondeada', f1(rU.retiros), 'llegan al máximo de retiros: ' + f1(10 * rU.p_tope) + ' de 10') +
         '</div>' +
-        '<h4>Tu plan frente al mejor plan del ranking</h4>' +
-        '<div class="table-wrap"><table><tr><th>Por cada 10 evaluaciones</th><th class="n">Tu plan</th><th class="n">Mejor del ranking</th></tr>' +
+        '<h4>' + (modoRk ? 'Plan del ranking (recalculado aquí) frente al resultado del ranking' : 'Tu plan frente al mejor plan del ranking') + '</h4>' +
+        '<div class="table-wrap"><table><tr><th>Por cada 10 evaluaciones</th><th class="n">' + (modoRk ? 'Aquí (plan del ranking)' : 'Tu plan') + '</th><th class="n">Mejor del ranking</th></tr>' +
         filaComp('Pasan de 10', dU.pasan, dB ? dB.pasan : null, function (v) { return v === null ? '—' : f1(v); }) +
         filaComp('Pagas por 10 evals', dU.pag, dB ? dB.pag : null, $m) +
         filaComp('Recibes por 10 evals', dU.rec, dB ? dB.rec : null, $m) +
@@ -557,7 +569,7 @@
     })();
 
     function seccionB(e, F, u) {
-      var P = polUsuario(u, F);
+      var P = planActivo(e, F, u);
       var lista = periodo === 3 ? arranques.slice(-36) : arranques.slice(-12);
       var c = costoCuenta(e);
       var NF = u.nf;
@@ -568,6 +580,7 @@
         : 'Equivale a comprar unas <b>' + f1(evalsMes) + ' evaluaciones</b> al mes (pasan ' + f1(10 * e.P) + ' de 10)' +
           (costoMes === null ? ' (sin precio verificado).' : ' = <b>' + $m(costoMes) + '</b> al mes.');
       var filasB = [];
+      u = Object.assign({}, u, { grande: P.emb && !P.sinGrande });
       var filas = [], tot = 0, cob = 0, mejor = null, peor = null, totPagos = 0, quem = 0, vivas = 0, hin = 0;
       lista.forEach(function (i0) {
         var r = runMercado(F, P, dias, i0, u.cGrande, u.cChico, true);
@@ -614,7 +627,7 @@
       });
       h += '</table></div><div class="note" style="margin-top:6px">Supuestos: NQ de 1 minuto convertido a MNQ ($2 por punto por contrato); entra al precio de apertura de las 9:30 y sale exacto en el objetivo o el stop (sin comisiones ni deslizamiento). ' +
         'Dentro de cada vela de 1 minuto se supone el orden apertura → mínimo → máximo → cierre si la vela sube, y apertura → máximo → mínimo → cierre si baja. ' +
-        'El día del retiro no se opera (igual que la matemática). Si el día grande cierra a las 16:00 sin tocar objetivo ni stop, al día siguiente se sigue buscando llegar a +' + $m(u.tpGrande) + '.</div>';
+        'El día del retiro no se opera (igual que la matemática).' + (P.emb ? ' Si el día grande cierra a las 16:00 sin tocar objetivo ni stop, al día siguiente se sigue buscando llegar a +' + $m(P.big) + '.' : '') + '</div>';
       el('B').innerHTML = h;
       el('B')._filas = filasB; el('B')._gan = gan;
       [].forEach.call(el('B').querySelectorAll('[data-per]'), function (b) {
@@ -643,9 +656,9 @@
       notasPlan(u, F);
       var t0 = performance.now();
       var fd = datos.fondeadas[e.fund];
-      var key = e.id + '|' + JSON.stringify(u);
+      var key = e.id + '|' + modoRk + '|' + JSON.stringify(u);
       if (!soloB || !ultimoA || ultimoA.key !== key) {
-        var rU = runMath(F, polUsuario(u, F), 10000, 250, 7);
+        var rU = runMath(F, planActivo(e, F, u), 10000, 250, 7);
         var rB = fd.best ? runMath(F, polDeRanking(fd.best.pol, F), 10000, 250, 7) : null;
         ultimoA = { key: key };
         seccionA(e, F, u, rU, rB, fd.best);
@@ -665,32 +678,37 @@
     }
     q.addEventListener('input', function () { llenar(q.value); cambioCuenta(); });
     sel.addEventListener('change', cambioCuenta);
+    ['gr', 'tpg', 'slg', 'tpc', 'slc'].forEach(function (x) { el(x).addEventListener('input', function () { modoRk = false; }); });
     ['gr', 'tpg', 'slg', 'cg', 'tpc', 'slc', 'cc', 'nf'].forEach(function (x) { el(x).addEventListener('input', pronto); el(x).addEventListener('change', pronto); });
     [].forEach.call(container.querySelectorAll('[data-ret]'), function (b) {
       b.addEventListener('click', function () {
-        retiro = b.getAttribute('data-ret');
+        retiro = b.getAttribute('data-ret'); modoRk = false;
         [].forEach.call(container.querySelectorAll('[data-ret]'), function (o) { o.classList.toggle('on', o === b); o.setAttribute('aria-checked', o === b ? 'true' : 'false'); });
         pronto();
       });
     });
     el('calc').addEventListener('click', function () { clearTimeout(tm); calcular(false); });
-    el('usar').addEventListener('click', function () {
+    function usarRanking(sinCalcular) {
       var e = porId[sel.value]; if (!e) return;
       var F = getF(e.fund), b = datos.fondeadas[e.fund].best;
       if (!b) return;
       var P = polDeRanking(b.pol, F);
+      var slMax = Math.min(F.D, F.dll, F.fcap);
       if (P.emb) {
-        el('gr').checked = true; el('tpg').value = P.big; el('slg').value = F.D;
-        el('tpc').value = P.tpq; el('slc').value = P.sig >= INF / 10 ? F.D : P.sig;
+        el('gr').checked = true; el('tpg').value = P.big; el('slg').value = Math.round(slMax);
+        el('tpc').value = P.tpq; el('slc').value = Math.round(P.sig >= INF / 10 ? slMax : Math.min(P.sig, slMax));
       } else {
-        el('gr').checked = false; el('tpc').value = P.tpq; el('slc').value = P.sig >= INF / 10 ? F.D : P.sig;
+        el('gr').checked = false; el('tpc').value = P.tpq; el('slc').value = Math.round(P.sig >= INF / 10 ? slMax : Math.min(P.sig, slMax));
       }
+      modoRk = true;
       retiro = 'max';
       [].forEach.call(container.querySelectorAll('[data-ret]'), function (o) { var on = o.getAttribute('data-ret') === 'max'; o.classList.toggle('on', on); o.setAttribute('aria-checked', on ? 'true' : 'false'); });
-      el('tiempo').textContent = P.emb ? '' : 'El plan del ranking de esta cuenta no usa día grande: se copió solo la parte de días chicos (aproximado).';
-      calcular(false);
-    });
+      el('tiempo').textContent = '';
+      if (!sinCalcular) { clearTimeout(tm); calcular(false); }
+    }
+    el('usar').addEventListener('click', function () { usarRanking(); });
     cambioCuenta();
+    if (pedida) usarRanking(true);          // abierto con el botón 🧪 de una cuenta: arranca con su plan recomendado
     clearTimeout(tm); calcular(false);
   };
 
