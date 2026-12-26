@@ -1,5 +1,5 @@
 /* Simulador de fondeada (26-dic-2026).
-   window.rkSimulador(container, datos)  -> dibuja todo dentro de container.
+   window.rkSimulador(container, datos, {cuenta: id})  -> dibuja todo dentro de container (cuenta opcional).
    datos = sim_datos.json (lo genera privado/investigacion_ftmo/F27_RANKING_COMPLETO/simulador_datos.py).
 
    Motor: copia fiel de motor.sim_funded (F27, Python) cuenta por cuenta, con dos cambios que pide el plan del usuario:
@@ -387,7 +387,7 @@
       cobran: 10 * P * r.p_retiro, quem: 10 - 10 * P * r.p_retiro };
   }
 
-  window.rkSimulador = function (container, datos) {
+  window.rkSimulador = function (container, datos, opts) {
     if (!container || !datos) return;
     var uid = 'rks' + Math.random().toString(36).slice(2, 7);
     if (!document.getElementById('rks-css')) {
@@ -400,7 +400,8 @@
     var Fcache = {};
     function getF(fid) { return Fcache[fid] || (Fcache[fid] = prepF(datos.fondeadas[fid], dllf)); }
     // la que usa Andrés: Lucid Flex 50K SIN límite diario (su día grande lleva stop de $2,000)
-    var def = ['LF_off40_50', 'LF_off50_50', 'LF_on40_50'].filter(function (k) { return porId[k]; })[0] || cuentas[0].id;
+    var pedida = opts && opts.cuenta && porId[opts.cuenta] ? opts.cuenta : null;   // cuenta pedida desde el ranking (botón Simular)
+    var def = pedida || ['LF_off40_50', 'LF_off50_50', 'LF_on40_50'].filter(function (k) { return porId[k]; })[0] || cuentas[0].id;
     var id = function (x) { return uid + '-' + x; };
 
     container.innerHTML =

@@ -404,6 +404,8 @@
   /* ---------- Ranking de firmas ---------- */
   .rk-acc{background:none;border:0;padding:3px 0;min-height:28px;color:var(--ink);font:inherit;font-weight:600;text-align:left;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
   .rk-acc:hover{color:var(--accent)}
+  .rk-simb{display:inline-flex;align-items:center;gap:4px;margin:2px 0 0 6px;min-height:28px;padding:2px 10px;border-radius:999px;border:1px solid var(--line2);background:var(--card2);color:var(--ink);font-size:12px;cursor:pointer;white-space:nowrap}
+  .rk-simb:hover{border-color:var(--accent);color:var(--accent)}
   .rk-dlg{box-sizing:border-box;width:min(640px,94vw);max-width:94vw;margin:auto;inset:0;position:fixed;overflow-wrap:anywhere;max-height:86vh;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:16px;padding:18px 20px}
   .rk-dlg::backdrop{background:rgba(0,0,0,.65)}
   .rk-dlg h3{margin:0 0 4px}.rk-dlg ul{margin:4px 0 10px;padding-left:20px;line-height:1.55}.rk-dlg p{margin:10px 0 4px}
@@ -1048,7 +1050,8 @@ function tab(id){
 /* =========================================================
    RANKING DE FIRMAS (lo genera el análisis de empresas de fondeo; dueño: users/{uid}/ranking/actual · invitado: shared/{token}-ranking)
 ========================================================= */
-let rkModo="futuros", rkData=null;
+let rkModo="futuros", rkData=null, rkSimCuenta=null;
+function rkSim(id){ rkSimCuenta=id; rkModo="sim"; renderRanking().then(()=>{ const s=document.getElementById("rkSw"); if(s) s.scrollIntoView({behavior:"smooth",block:"start"}); }); }   // botón 🧪 de cada cuenta del ranking
 async function renderRanking(){
   const $=s=>document.getElementById(s), body=$("rkBody");
   if(document.body.classList.contains("public")){ tab("dash"); return; }
@@ -1058,7 +1061,7 @@ async function renderRanking(){
   if(!rkData){ body.innerHTML='<div class="card"><div class="sub">Todavía no hay ranking publicado.</div></div>'; $("rkFecha").textContent=""; return; }
   $("rkFecha").textContent=rkData.fecha?("Actualizado: "+rkData.fecha):"";
   { const bz=document.querySelector(".rk-buscar"); if(bz) bz.style.display=rkModo==="sim"?"none":""; }
-  if(rkModo==="sim"){ body.innerHTML='<div id="rkSim"></div>'; try{ if(!rkData.sim) rkData.sim=JSON.parse(rkData.sim_json); window.rkSimulador($("rkSim"),rkData.sim); }catch(e){ body.innerHTML='<div class="card"><div class="sub">El simulador no está disponible ('+(e&&e.message||e)+').</div></div>'; } return; }
+  if(rkModo==="sim"){ body.innerHTML='<div id="rkSim"></div>'; try{ if(!rkData.sim) rkData.sim=JSON.parse(rkData.sim_json); window.rkSimulador($("rkSim"),rkData.sim,{cuenta:rkSimCuenta}); rkSimCuenta=null; }catch(e){ body.innerHTML='<div class="card"><div class="sub">El simulador no está disponible ('+(e&&e.message||e)+').</div></div>'; } return; }
   body.innerHTML=({cfd:rkData.cfd_html,reglas:rkData.reglas_html,mixto:rkData.mix_html,tam:rkData.tam_html}[rkModo]||(rkModo==="futuros"?rkData.fut_html:""))||'<div class="card"><div class="sub">Sin datos para esta sección.</div></div>';
   const q=$("rkBuscar"); q.oninput=rkFiltrar; rkFiltrar();
   rkOrdenable();
