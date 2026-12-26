@@ -400,6 +400,21 @@
   /* Vista PÚBLICA (sin login ni enlace de invitado): solo Dashboard y Retiros. Flujo de Caja y Playbook ocultos. */
   body.guest .tab[data-tab="caja"],body.guest #caja{display:none !important}   /* 15-dic-2026: el invitado no ve Flujo de Caja */
   body.public .tab[data-tab="caja"],body.public .tab[data-tab="playbook"],body.public .tab[data-tab="sistema"],body.public #caja,body.public #playbook,body.public #sistema{display:none !important}
+  body.public .tab[data-tab="ranking"],body.public #ranking{display:none !important}   /* 26-dic-2026: ranking solo dueño + invitado */
+  /* ---------- Ranking de firmas ---------- */
+  .rk-sw{display:flex;gap:8px;margin:4px 0 8px}
+  .rk-sw button{background:var(--card2);color:var(--muted);border:1px solid var(--line2);border-radius:999px;padding:7px 18px;font-weight:600;cursor:pointer}
+  .rk-sw button.on{background:var(--accent-bg);color:var(--accent-ink);border-color:var(--accent)}
+  #rkBody h3{margin:0 0 6px} #rkBody table{width:100%;border-collapse:collapse;font-size:13.5px}
+  #rkBody th,#rkBody td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  #rkBody th{color:var(--muted);font-weight:600} #rkBody td.n{text-align:right;white-space:nowrap}
+  #rkBody tr.top td{background:var(--accent-bg)} #rkBody tr.emb td{background:var(--amber-bg)}
+  #rkBody .bar{height:9px;background:var(--accent);border-radius:4px;display:inline-block;vertical-align:middle;margin-right:6px}
+  #rkBody .tag{font-size:11px;background:var(--amber-bg);color:var(--amber);padding:1px 7px;border-radius:8px;margin-left:4px;white-space:nowrap}
+  #rkBody .tag2{font-size:11px;background:var(--blue-bg);color:var(--blue-ink);padding:1px 7px;border-radius:8px;margin-left:4px;white-space:nowrap}
+  #rkBody .kpis{display:flex;gap:12px;flex-wrap:wrap} #rkBody .kpi{flex:1;min-width:200px}
+  #rkBody .big{font-size:20px;font-weight:700;font-family:var(--font-display)} #rkBody .note{font-size:13px;color:var(--muted)}
+  #rkBody ol,#rkBody ul{padding-left:20px;margin:6px 0}
   body.public .owner-only,body.public .editonly,body.public .btn.danger,body.public .rhint{display:none !important}
   /* FINANZAS PERSONALES: oculta por defecto. Solo aparece con la sesión del dueño (clase fin-owner). Nunca en invitado ni público.
      Los datos viven en users/{uid}/finanzas/actual (reglas: solo el dueño) y NUNCA se copian a shared/*. */
@@ -664,8 +679,16 @@ window.FIREBASE_CONFIG = {
     <button class="tab" data-tab="caja" onclick="tab('caja')"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg><span>Flujo de Caja</span></button>
     <button class="tab" data-tab="playbook" onclick="tab('playbook')"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span>Playbook</span></button>
     <button class="tab" data-tab="sistema" onclick="tab('sistema')"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg><span>El Sistema</span></button>
+    <button class="tab" data-tab="ranking" onclick="tab('ranking')"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg><span>Ranking de firmas</span></button>
     <button class="tab" data-tab="finanzas" onclick="tab('finanzas')"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Finanzas</span></button>
   </nav>
+
+  <!-- ===================== RANKING DE FIRMAS (dueño + invitado). Datos: users/{uid}/ranking/actual y shared/{token}-ranking ===================== -->
+  <section class="panel" id="ranking">
+    <div class="rk-sw" id="rkSw"><button data-m="futuros" class="on">Futuros</button><button data-m="cfd">CFD</button><button data-m="reglas">Empresas de fondeo</button></div>
+    <div class="sub" id="rkFecha"></div>
+    <div id="rkBody"><div class="card"><div class="sub">Cargando…</div></div></div>
+  </section>
 
   <!-- ===================== FINANZAS PERSONALES (solo dueño) ===================== -->
   <section class="panel" id="finanzas">
@@ -970,8 +993,24 @@ function tab(id){
   if(id==="dash") renderDash();
   if(id==="retiros") renderGallery();
   if(id==="finanzas") renderFinanzas();
+  if(id==="ranking") renderRanking();
   if(id==="playbook"){ const t=new Date(); calCursor=new Date(t.getFullYear(),t.getMonth(),1); calTrimOverride=false; calSel=null; calMes(); calToday(); }
   window.scrollTo({top:0});
+}
+
+/* =========================================================
+   RANKING DE FIRMAS (lo genera el análisis de empresas de fondeo; dueño: users/{uid}/ranking/actual · invitado: shared/{token}-ranking)
+========================================================= */
+let rkModo="futuros", rkData=null;
+async function renderRanking(){
+  const $=s=>document.getElementById(s), body=$("rkBody");
+  if(document.body.classList.contains("public")){ tab("dash"); return; }
+  if(!IP.ranking){ body.innerHTML='<div class="card"><div class="sub">Entra con tu cuenta (o usa el enlace de invitado) para ver el ranking.</div></div>'; return; }
+  if(!rkData){ try{ rkData=await IP.ranking(); }catch(e){ body.innerHTML='<div class="card"><div class="sub">No se pudo cargar ('+(e&&e.code||e)+').</div></div>'; return; } }
+  document.querySelectorAll("#rkSw button").forEach(b=>{ b.classList.toggle("on",b.dataset.m===rkModo); b.onclick=()=>{ rkModo=b.dataset.m; renderRanking(); }; });
+  if(!rkData){ body.innerHTML='<div class="card"><div class="sub">Todavía no hay ranking publicado.</div></div>'; $("rkFecha").textContent=""; return; }
+  $("rkFecha").textContent=rkData.fecha?("Actualizado: "+rkData.fecha):"";
+  body.innerHTML=(rkModo==="cfd"?rkData.cfd_html:rkModo==="reglas"?rkData.reglas_html:rkData.fut_html)||'<div class="card"><div class="sub">Sin datos para esta sección.</div></div>';
 }
 
 /* =========================================================
@@ -2393,6 +2432,7 @@ renderAll();
     logVisita(GF, gdb, "invitado");
     const gone=m=>{ IP.gate("loading",m||"Este enlace no es válido o ya fue desactivado. Pídele uno nuevo a Andrés."); IP.status("off","Enlace inactivo"); };
     if(IP.guest==="public"){ gone(); return; }      // la vista pública sigue desactivada (14-dic-2026)
+    IP.ranking=async()=>{ const d=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-ranking")); return d.exists()?d.data():null; };
     GF.onSnapshot(GF.doc(gdb,"shared",IP.guest),{},snap=>{
       if(!snap.exists()){ if(snap.metadata&&snap.metadata.fromCache) return; gone(); return; }
       IP.applyRemote(snap.data()); IP.gate(null);
@@ -2509,13 +2549,15 @@ renderAll();
         await F.setDoc(sharedRef(token),sharedBody(IP.getData()));
         await F.setDoc(shareRef(),{token,at});
         share={token,at};
-        if(old){ try{ await F.deleteDoc(sharedRef(old)); }catch(e){} }
+        try{ const r=await F.getDoc(F.doc(db,"users",user.uid,"ranking","actual")); if(r.exists()) await F.setDoc(sharedRef(token+"-ranking"),Object.assign({},r.data(),{ownerUid:user.uid,active:true})); }catch(e){ console.warn("ranking invitado:",e&&e.code||e); }
+        if(old){ try{ await F.deleteDoc(sharedRef(old)); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-ranking")); }catch(e){} }
         return share;
       },
       async revoke(){
         if(!share) return;
         clearTimeout(mirrorT);
         await F.deleteDoc(sharedRef(share.token));      // primero se corta el acceso
+        try{ await F.deleteDoc(sharedRef(share.token+"-ranking")); }catch(e){}
         await F.deleteDoc(shareRef()); share=null;
       },
       rules:rulesText
@@ -2595,6 +2637,7 @@ renderAll();
     // Finanzas personales: doc privado users/{uid}/finanzas/actual. La pestaña solo aparece si las reglas dejan leerlo (= dueño).
     const finRef=F.doc(db,"users",u.uid,"finanzas","actual");
     IP.finanzas=async()=>{ const d=await F.getDoc(finRef); return d.exists()?d.data():null; };
+    IP.ranking=async()=>{ const d=await F.getDoc(F.doc(db,"users",u.uid,"ranking","actual")); return d.exists()?d.data():null; };
     if(!IP.guest) F.getDoc(finRef).then(d=>{ if(user&&user.uid===u.uid&&d.exists()) document.body.classList.add("fin-owner"); }).catch(()=>{});
     let reconciled=false;
     IP.gate("loading","Sincronizando tus datos…"); IP.gateErr("");
