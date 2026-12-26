@@ -604,7 +604,10 @@
         'Las cuentas siguen de un mes a otro hasta quemarse, llegar al máximo de retiros o acabarse los datos (' + fechaTxt(dias[dias.length - 1].f) + ').</div>' +
         '<div class="kpis">' +
         kpi('Recibido total (' + n + ' meses × ' + NF + ' fondeada' + (NF > 1 ? 's' : '') + ')', $m(tot), totPagos * NF + ' retiros en total') +
-        kpi('Promedio por mes', $m(tot / n), 'por cada grupo de ' + NF + ' fondeada' + (NF > 1 ? 's' : '')) +
+        kpi('Recibido por mes', '<span class="pos">' + $m(tot / n) + '</span>', 'promedio de cada grupo de ' + NF + ' fondeada' + (NF > 1 ? 's' : '')) +
+        kpi('Costo de las evaluaciones por mes', costoMes === null ? '—' : '<span class="neg">' + $m(costoMes) + '</span>',
+          costoMes === null ? 'sin precio verificado' : (e.directa ? NF + ' cuenta' + (NF > 1 ? 's' : '') + ' directa' + (NF > 1 ? 's' : '') : 'unas ' + f1(evalsMes) + ' evaluaciones') +
+          (c && c.activ ? ' + ' + NF + ' activaci' + (NF > 1 ? 'ones' : 'ón') : '') + ' para tener ' + NF + ' fondeada' + (NF > 1 ? 's' : '')) +
         kpi('NETO total', gan(netoTot), costoTot === null ? 'sin precio verificado' : 'recibido − costo de conseguir las fondeadas (' + $m(costoTot) + ')') +
         kpi('NETO por mes', gan(netoTot === null ? null : netoTot / n), costoMes === null ? '' : 'costo por mes: ' + $m(costoMes)) +
         kpi('Mejor mes / peor mes', $m(mejor.rec10) + ' / ' + $m(peor.rec10), mesTxt(mejor.ym) + ' / ' + mesTxt(peor.ym)) +
