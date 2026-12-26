@@ -404,7 +404,7 @@
   /* ---------- Ranking de firmas ---------- */
   .rk-acc{background:none;border:0;padding:3px 0;min-height:28px;color:var(--ink);font:inherit;font-weight:600;text-align:left;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
   .rk-acc:hover{color:var(--accent)}
-  .rk-dlg{max-width:min(640px,94vw);max-height:86vh;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:16px;padding:18px 20px}
+  .rk-dlg{box-sizing:border-box;width:min(640px,94vw);max-width:94vw;margin:auto;inset:0;position:fixed;overflow-wrap:anywhere;max-height:86vh;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:16px;padding:18px 20px}
   .rk-dlg::backdrop{background:rgba(0,0,0,.65)}
   .rk-dlg h3{margin:0 0 4px}.rk-dlg ul{margin:4px 0 10px;padding-left:20px;line-height:1.55}.rk-dlg p{margin:10px 0 4px}
   .rk-dlg form{display:flex;justify-content:flex-end;margin-top:12px}
@@ -730,7 +730,7 @@ window.FIREBASE_CONFIG = {
   <!-- ===================== RANKING DE FIRMAS (dueño + invitado). Datos: users/{uid}/ranking/actual y shared/{token}-ranking ===================== -->
   <section class="panel" id="ranking">
     <div class="rk-beta"><b>BETA · en desarrollo.</b> Esta página todavía no está completa: los números y las reglas se siguen revisando y pueden cambiar.</div>
-    <div class="rk-sw" id="rkSw"><button data-m="futuros" class="on">Futuros 50K</button><button data-m="tam">Futuros: todos los tamaños + precio</button><button data-m="cfd">CFD</button><button data-m="mixto">Mixto (futuros + CFD)</button><button data-m="reglas">Empresas de fondeo</button></div>
+    <div class="rk-sw" id="rkSw"><button data-m="futuros" class="on">Futuros 50K</button><button data-m="tam">Futuros: todos los tamaños + precio</button><button data-m="cfd">CFD</button><button data-m="mixto">Mixto (futuros + CFD)</button><button data-m="sim">🧪 Simulador</button><button data-m="reglas">Empresas de fondeo</button></div>
     <div class="rk-buscar"><input id="rkBuscar" type="search" aria-label="Buscar firma o cuenta" placeholder="Buscar firma o cuenta (ej. Lucid, Apex, Flex)…" autocomplete="off"><span class="sub"> · Toca el título de una columna (ej. "Pasan de 10") para ordenar por ella.</span></div>
     <div class="sub" id="rkFecha"></div>
     <div id="rkBody"><div class="card"><div class="sub">Cargando…</div></div></div>
@@ -1056,6 +1056,8 @@ async function renderRanking(){
   document.querySelectorAll("#rkSw button").forEach(b=>{ b.classList.toggle("on",b.dataset.m===rkModo); b.onclick=()=>{ rkModo=b.dataset.m; renderRanking(); }; });
   if(!rkData){ body.innerHTML='<div class="card"><div class="sub">Todavía no hay ranking publicado.</div></div>'; $("rkFecha").textContent=""; return; }
   $("rkFecha").textContent=rkData.fecha?("Actualizado: "+rkData.fecha):"";
+  { const bz=document.querySelector(".rk-buscar"); if(bz) bz.style.display=rkModo==="sim"?"none":""; }
+  if(rkModo==="sim"){ body.innerHTML='<div id="rkSim"></div>'; try{ if(!rkData.sim) rkData.sim=JSON.parse(rkData.sim_json); window.rkSimulador($("rkSim"),rkData.sim); }catch(e){ body.innerHTML='<div class="card"><div class="sub">El simulador no está disponible ('+(e&&e.message||e)+').</div></div>'; } return; }
   body.innerHTML=({cfd:rkData.cfd_html,reglas:rkData.reglas_html,mixto:rkData.mix_html,tam:rkData.tam_html}[rkModo]||(rkModo==="futuros"?rkData.fut_html:""))||'<div class="card"><div class="sub">Sin datos para esta sección.</div></div>';
   const q=$("rkBuscar"); q.oninput=rkFiltrar; rkFiltrar();
   rkOrdenable();
@@ -1075,7 +1077,7 @@ function rkReg(id){         // tarjeta con las reglas de la cuenta (las plantill
   if(!d){ d=document.createElement("dialog"); d.id="rkDlg"; d.className="rk-dlg"; d.setAttribute("aria-label","Reglas de la cuenta"); document.body.appendChild(d);
     d.addEventListener("click",e=>{ if(e.target===d) d.close(); }); }
   d.innerHTML='<div class="rk-dlg-in">'+t.innerHTML+'</div><form method="dialog"><button class="btn accent">Cerrar</button></form>';
-  d.showModal();
+  d.showModal(); d.scrollTop=0; requestAnimationFrame(()=>{ d.scrollTop=0; });
 }
 function rkOrdenable(){   // clic en el título de una columna = ordenar la tabla por esa columna (2.º clic invierte)
   const num=t=>{ const m=(t||"").replace(/,/g,"").match(/-?\d+(\.\d+)?/); return m?parseFloat(m[0]):null; };
@@ -2801,5 +2803,6 @@ renderAll();
   new MutationObserver(()=>{ clearTimeout(unir.t); unir.t=setTimeout(unir,150); }).observe(document.body,{childList:true,subtree:true});
 })();
 </script>
+<script src="simulador.js" defer></script>
 </body>
 </html>
