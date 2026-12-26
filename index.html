@@ -421,6 +421,27 @@
   #rkBody .rk-nav button{background:var(--card2);color:var(--ink);border:1px solid var(--line2);border-radius:999px;padding:6px 13px;font-size:13px;cursor:pointer}
   #rkBody .rk-nav button:hover{border-color:var(--accent);color:var(--accent-ink)}
   #rkBody .card{scroll-margin-top:60px} #rkBody details summary{cursor:pointer;color:var(--accent-ink)} #rkBody details[open]{min-width:260px}
+  /* 26-dic-2026 responsive: las tablas anchas se desplazan dentro de su caja (antes estiraban toda la página) */
+  .table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  #rkBody .card{min-width:0;max-width:100%}
+  #rkBody .kpis>.kpi{flex:1 1 220px;min-width:220px;max-width:100%;overflow-wrap:anywhere}
+  #rkBody .kpi .tag,#rkBody .kpi .tag2{white-space:normal;display:inline-block;max-width:100%}
+  #rkBody .table-wrap{max-height:78vh;overflow:auto;border:1px solid var(--line);border-radius:10px}
+  #rkBody .table-wrap th{position:sticky;top:0;z-index:2;background:var(--card2);vertical-align:bottom;min-width:58px;max-width:110px;white-space:normal;line-height:1.25}
+  #rkBody .table-wrap td:nth-child(2){min-width:210px;max-width:340px}
+  #rkBody .table-wrap td.note{min-width:110px}
+  .rk-sw{flex-wrap:wrap} .rk-sw button{white-space:nowrap}
+  #ranking{min-width:0;max-width:100%}
+  @media (max-width:720px){
+    .rk-sw{gap:6px} .rk-sw button{padding:6px 12px;font-size:13px}
+    #rkBody .big{font-size:16px;line-height:1.3} #rkBody .kpis>.kpi{min-width:100%}
+    #rkBody table{font-size:12.5px} #rkBody th,#rkBody td{padding:5px 6px}
+    #rkBody .table-wrap td:nth-child(2){min-width:170px}
+    #rkBody .rk-nav{gap:4px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none} #rkBody .rk-nav::-webkit-scrollbar{display:none}
+    #rkBody .rk-nav button{padding:5px 10px;font-size:12px;white-space:nowrap;flex:none}
+    #rkBody .table-wrap{max-height:70vh}
+    #rkBody details[open]{min-width:220px}
+  }
   body.public .owner-only,body.public .editonly,body.public .btn.danger,body.public .rhint{display:none !important}
   /* FINANZAS PERSONALES: oculta por defecto. Solo aparece con la sesión del dueño (clase fin-owner). Nunca en invitado ni público.
      Los datos viven en users/{uid}/finanzas/actual (reglas: solo el dueño) y NUNCA se copian a shared/*. */
