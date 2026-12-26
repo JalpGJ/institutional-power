@@ -429,6 +429,10 @@
       '<button type="button" role="radio" aria-checked="true" class="on" data-ret="min">Lo mínimo apenas se pueda</button>' +
       '<button type="button" role="radio" aria-checked="false" data-ret="max">El máximo permitido apenas se pueda</button>' +
       '</div><div class="note" id="' + id('retn') + '" style="margin-top:6px"></div></fieldset>' +
+      '<fieldset><legend>Mercado real</legend><div class="rks-row">' +
+      '<div class="rks-f"><label for="' + id('nf') + '">Fondeadas nuevas por mes</label><input type="number" inputmode="numeric" min="1" step="1" id="' + id('nf') + '" value="3"></div>' +
+      '<div class="rks-f w2 note" id="' + id('nfeq') + '" style="align-self:end"></div>' +
+      '</div></fieldset>' +
       '<div id="' + id('caps') + '"></div>' +
       '<div class="rks-row" style="margin-top:12px"><button type="button" class="btn1" id="' + id('calc') + '">Calcular</button>' +
       '<button type="button" class="btn2" id="' + id('usar') + '">Usar el plan del ranking</button>' +
@@ -461,7 +465,8 @@
     function leer() {
       var g = function (x) { var v = parseFloat(el(x).value); return isFinite(v) && v > 0 ? v : null; };
       return { grande: el('gr').checked, tpGrande: g('tpg') || 3400, slGrande: g('slg') || 2000, cGrande: Math.max(1, Math.round(g('cg') || 10)),
-        tpChico: g('tpc') || 150, slChico: g('slc') || 450, cChico: Math.max(1, Math.round(g('cc') || 5)), retiro: retiro };
+        tpChico: g('tpc') || 150, slChico: g('slc') || 450, cChico: Math.max(1, Math.round(g('cc') || 5)), retiro: retiro,
+        nf: Math.max(1, Math.round(g('nf') || 3)) };
     }
 
     function infoCuenta(e, F) {
@@ -554,12 +559,18 @@
       var P = polUsuario(u, F);
       var lista = periodo === 3 ? arranques.slice(-36) : arranques.slice(-12);
       var c = costoCuenta(e);
-      var costoMes = c ? 10 * c.porEval / e.P + 10 * c.activ : null;
+      var NF = u.nf;
+      var evalsMes = e.directa ? NF : NF / e.P;                       // evaluaciones que hay que comprar (promedio) para tener NF fondeadas
+      var costoMes = c ? evalsMes * c.porEval + NF * c.activ : null;
+      el('nfeq').innerHTML = e.directa
+        ? 'Cuenta directa: compras ' + NF + ' cuenta' + (NF > 1 ? 's' : '') + ' al mes' + (costoMes === null ? '.' : ' = <b>' + $m(costoMes) + '</b> al mes.')
+        : 'Equivale a comprar unas <b>' + f1(evalsMes) + ' evaluaciones</b> al mes (pasan ' + f1(10 * e.P) + ' de 10)' +
+          (costoMes === null ? ' (sin precio verificado).' : ' = <b>' + $m(costoMes) + '</b> al mes.');
       var filasB = [];
       var filas = [], tot = 0, cob = 0, mejor = null, peor = null, totPagos = 0, quem = 0, vivas = 0, hin = 0;
       lista.forEach(function (i0) {
         var r = runMercado(F, P, dias, i0, u.cGrande, u.cChico, true);
-        var rec10 = 10 * r.rec;
+        var rec10 = NF * r.rec;
         tot += rec10; totPagos += r.npay; if (r.npay > 0) cob++; if (r.estado === 'quemada') quem++; if (r.estado === 'sigue viva') vivas++; if (r.hinch) hin++;
         var fila = { ym: dias[i0].ym, r: r, rec10: rec10, neto: costoMes === null ? null : rec10 - costoMes };
         if (!mejor || rec10 > mejor.rec10) mejor = fila;
@@ -573,21 +584,21 @@
         '<div class="seg" role="radiogroup" aria-label="Periodo">' +
         '<button type="button" role="radio" data-per="3" aria-checked="' + (periodo === 3) + '"' + (periodo === 3 ? ' class="on"' : '') + '>Últimos 3 años</button>' +
         '<button type="button" role="radio" data-per="1" aria-checked="' + (periodo === 1) + '"' + (periodo === 1 ? ' class="on"' : '') + '>Último año</button></div>' +
-        '<div class="note" style="margin-top:8px">Cada mes, el primer día de trading arrancan <b>10 fondeadas</b> (las evaluaciones ya están pasadas). Solo compras, 1 trade por día a la apertura de las 9:30 (hora de Nueva York), mismo plan. ' +
+        '<div class="note" style="margin-top:8px">Cada mes, el primer día de trading arrancan <b>' + NF + ' fondeada' + (NF > 1 ? 's' : '') + '</b> (las evaluaciones ya están pasadas). Solo compras, 1 trade por día a la apertura de las 9:30 (hora de Nueva York), mismo plan. ' +
         'Sale en el objetivo, en el stop, en el piso del drawdown (en las intradía, con el pico real del trade) o al cierre de las 16:00. ' +
-        'Las 10 cuentas de un mes hacen los mismos trades (es el mismo mercado), así que el resultado es <b>10 × una cuenta</b>. ' +
+        (NF > 1 ? 'Las ' + NF + ' cuentas de un mes hacen los mismos trades (es el mismo mercado), así que el resultado es <b>' + NF + ' × una cuenta</b>. ' : '') +
         'Las cuentas siguen de un mes a otro hasta quemarse, llegar al máximo de retiros o acabarse los datos (' + fechaTxt(dias[dias.length - 1].f) + ').</div>' +
         '<div class="kpis">' +
-        kpi('Recibido total (' + n + ' meses × 10 fondeadas)', $m(tot), totPagos * 10 + ' retiros en total') +
-        kpi('Promedio por mes', $m(tot / n), 'por cada grupo de 10 fondeadas') +
+        kpi('Recibido total (' + n + ' meses × ' + NF + ' fondeada' + (NF > 1 ? 's' : '') + ')', $m(tot), totPagos * NF + ' retiros en total') +
+        kpi('Promedio por mes', $m(tot / n), 'por cada grupo de ' + NF + ' fondeada' + (NF > 1 ? 's' : '')) +
         kpi('NETO total', gan(netoTot), costoTot === null ? 'sin precio verificado' : 'recibido − costo de conseguir las fondeadas (' + $m(costoTot) + ')') +
         kpi('NETO por mes', gan(netoTot === null ? null : netoTot / n), costoMes === null ? '' : 'costo por mes: ' + $m(costoMes)) +
         kpi('Mejor mes / peor mes', $m(mejor.rec10) + ' / ' + $m(peor.rec10), mesTxt(mejor.ym) + ' / ' + mesTxt(peor.ym)) +
         kpi('Cuentas que cobraron al menos 1 vez', Math.round(100 * cob / n) + '%', (u.grande ? 'hincharon el día grande: ' + Math.round(100 * hin / n) + '% · ' : '') + 'quemadas ' + Math.round(100 * quem / n) + '% · siguen vivas ' + Math.round(100 * vivas / n) + '%') +
         '</div>' +
-        '<div class="note" style="margin-top:6px"><b>Costo de conseguir 10 fondeadas en un mes</b> = 10 × precio' + (c && c.meses > 1 ? ' × ' + c.meses + ' meses' : '') + ' ÷ ' + (e.directa ? '1 (directa)' : 'probabilidad de pasar (' + f1(100 * e.P) + '%)') +
-        (c && c.activ ? ' + 10 × activación' : '') + (costoMes === null ? ' (sin precio)' : ' = ' + $m(costoMes)) + '. Es el promedio matemático de evaluaciones que hay que comprar para tener 10 fondeadas.</div>' +
-        '<div class="table-wrap"><table><tr><th>Arranca</th><th>¿Cobraron?</th><th class="n">Retiros</th><th class="n">Recibido (10 cuentas)</th><th class="n">Neto del mes</th><th class="n">Días</th><th>Cómo terminó</th></tr>';
+        '<div class="note" style="margin-top:6px"><b>Costo de conseguir ' + NF + ' fondeada' + (NF > 1 ? 's' : '') + ' en un mes</b> = ' + NF + ' × precio' + (c && c.meses > 1 ? ' × ' + c.meses + ' meses' : '') + ' ÷ ' + (e.directa ? '1 (directa)' : 'probabilidad de pasar (' + f1(100 * e.P) + '%)') +
+        (c && c.activ ? ' + ' + NF + ' × activación' : '') + (costoMes === null ? ' (sin precio)' : ' = ' + $m(costoMes)) + '. Equivale a comprar unas ' + f1(evalsMes) + ' evaluaciones al mes (promedio matemático).</div>' +
+        '<div class="table-wrap"><table><tr><th>Arranca</th><th>¿Cobraron?</th><th class="n">Retiros</th><th class="n">Recibido (' + NF + ' cuenta' + (NF > 1 ? 's' : '') + ')</th><th class="n">Neto del mes</th><th class="n">Días</th><th>Cómo terminó</th></tr>';
       filas.forEach(function (fi) {
         var r = fi.r;
         var est = r.estado === 'quemada' ? '<span class="tag q">quemada</span>' : (r.estado === 'sigue viva' ? '<span class="tag v">sigue viva</span>' : '<span class="tag ok">terminó (máx. retiros)</span>');
@@ -653,7 +664,7 @@
     }
     q.addEventListener('input', function () { llenar(q.value); cambioCuenta(); });
     sel.addEventListener('change', cambioCuenta);
-    ['gr', 'tpg', 'slg', 'cg', 'tpc', 'slc', 'cc'].forEach(function (x) { el(x).addEventListener('input', pronto); el(x).addEventListener('change', pronto); });
+    ['gr', 'tpg', 'slg', 'cg', 'tpc', 'slc', 'cc', 'nf'].forEach(function (x) { el(x).addEventListener('input', pronto); el(x).addEventListener('change', pronto); });
     [].forEach.call(container.querySelectorAll('[data-ret]'), function (b) {
       b.addEventListener('click', function () {
         retiro = b.getAttribute('data-ret');
