@@ -692,7 +692,7 @@ window.FIREBASE_CONFIG = {
   <!-- ===================== RANKING DE FIRMAS (dueño + invitado). Datos: users/{uid}/ranking/actual y shared/{token}-ranking ===================== -->
   <section class="panel" id="ranking">
     <div class="rk-beta"><b>BETA · en desarrollo.</b> Esta página todavía no está completa: los números y las reglas se siguen revisando y pueden cambiar.</div>
-    <div class="rk-sw" id="rkSw"><button data-m="futuros" class="on">Futuros</button><button data-m="cfd">CFD</button><button data-m="mixto">Mixto (futuros + CFD)</button><button data-m="reglas">Empresas de fondeo</button></div>
+    <div class="rk-sw" id="rkSw"><button data-m="futuros" class="on">Futuros 50K</button><button data-m="tam">Futuros: todos los tamaños + precio</button><button data-m="cfd">CFD</button><button data-m="mixto">Mixto (futuros + CFD)</button><button data-m="reglas">Empresas de fondeo</button></div>
     <div class="rk-buscar"><input id="rkBuscar" type="search" placeholder="Buscar firma o cuenta (ej. Lucid, Apex, Flex)…" autocomplete="off"><span class="sub"> · Toca el título de una columna (ej. "Pasan de 10") para ordenar por ella.</span></div>
     <div class="sub" id="rkFecha"></div>
     <div id="rkBody"><div class="card"><div class="sub">Cargando…</div></div></div>
@@ -1018,7 +1018,7 @@ async function renderRanking(){
   document.querySelectorAll("#rkSw button").forEach(b=>{ b.classList.toggle("on",b.dataset.m===rkModo); b.onclick=()=>{ rkModo=b.dataset.m; renderRanking(); }; });
   if(!rkData){ body.innerHTML='<div class="card"><div class="sub">Todavía no hay ranking publicado.</div></div>'; $("rkFecha").textContent=""; return; }
   $("rkFecha").textContent=rkData.fecha?("Actualizado: "+rkData.fecha):"";
-  body.innerHTML=({cfd:rkData.cfd_html,reglas:rkData.reglas_html,mixto:rkData.mix_html}[rkModo]||(rkModo==="futuros"?rkData.fut_html:""))||'<div class="card"><div class="sub">Sin datos para esta sección.</div></div>';
+  body.innerHTML=({cfd:rkData.cfd_html,reglas:rkData.reglas_html,mixto:rkData.mix_html,tam:rkData.tam_html}[rkModo]||(rkModo==="futuros"?rkData.fut_html:""))||'<div class="card"><div class="sub">Sin datos para esta sección.</div></div>';
   const q=$("rkBuscar"); q.oninput=rkFiltrar; rkFiltrar();
   rkOrdenable();
 }
@@ -2467,7 +2467,7 @@ renderAll();
     logVisita(GF, gdb, "invitado");
     const gone=m=>{ IP.gate("loading",m||"Este enlace no es válido o ya fue desactivado. Pídele uno nuevo a Andrés."); IP.status("off","Enlace inactivo"); };
     if(IP.guest==="public"){ gone(); return; }      // la vista pública sigue desactivada (14-dic-2026)
-    IP.ranking=async()=>{ const d=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-ranking")); return d.exists()?d.data():null; };
+    IP.ranking=async()=>{ const d=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-ranking")); if(!d.exists()) return null; const o=d.data(); try{ const t=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rktam")); if(t.exists()) o.tam_html=t.data().tam_html; }catch(e){} return o; };
     GF.onSnapshot(GF.doc(gdb,"shared",IP.guest),{},snap=>{
       if(!snap.exists()){ if(snap.metadata&&snap.metadata.fromCache) return; gone(); return; }
       IP.applyRemote(snap.data()); IP.gate(null);
@@ -2585,7 +2585,8 @@ renderAll();
         await F.setDoc(shareRef(),{token,at});
         share={token,at};
         try{ const r=await F.getDoc(F.doc(db,"users",user.uid,"ranking","actual")); if(r.exists()) await F.setDoc(sharedRef(token+"-ranking"),Object.assign({},r.data(),{ownerUid:user.uid,active:true})); }catch(e){ console.warn("ranking invitado:",e&&e.code||e); }
-        if(old){ try{ await F.deleteDoc(sharedRef(old)); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-ranking")); }catch(e){} }
+        try{ const r=await F.getDoc(F.doc(db,"users",user.uid,"ranking","tam")); if(r.exists()) await F.setDoc(sharedRef(token+"-rktam"),Object.assign({},r.data(),{ownerUid:user.uid,active:true})); }catch(e){ console.warn("ranking tam invitado:",e&&e.code||e); }
+        if(old){ try{ await F.deleteDoc(sharedRef(old)); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-ranking")); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-rktam")); }catch(e){} }
         return share;
       },
       async revoke(){
@@ -2593,6 +2594,7 @@ renderAll();
         clearTimeout(mirrorT);
         await F.deleteDoc(sharedRef(share.token));      // primero se corta el acceso
         try{ await F.deleteDoc(sharedRef(share.token+"-ranking")); }catch(e){}
+        try{ await F.deleteDoc(sharedRef(share.token+"-rktam")); }catch(e){}
         await F.deleteDoc(shareRef()); share=null;
       },
       rules:rulesText
@@ -2672,7 +2674,7 @@ renderAll();
     // Finanzas personales: doc privado users/{uid}/finanzas/actual. La pestaña solo aparece si las reglas dejan leerlo (= dueño).
     const finRef=F.doc(db,"users",u.uid,"finanzas","actual");
     IP.finanzas=async()=>{ const d=await F.getDoc(finRef); return d.exists()?d.data():null; };
-    IP.ranking=async()=>{ const d=await F.getDoc(F.doc(db,"users",u.uid,"ranking","actual")); return d.exists()?d.data():null; };
+    IP.ranking=async()=>{ const d=await F.getDoc(F.doc(db,"users",u.uid,"ranking","actual")); if(!d.exists()) return null; const o=d.data(); try{ const t=await F.getDoc(F.doc(db,"users",u.uid,"ranking","tam")); if(t.exists()) o.tam_html=t.data().tam_html; }catch(e){} return o; };
     if(!IP.guest) F.getDoc(finRef).then(d=>{ if(user&&user.uid===u.uid&&d.exists()) document.body.classList.add("fin-owner"); }).catch(()=>{});
     let reconciled=false;
     IP.gate("loading","Sincronizando tus datos…"); IP.gateErr("");
