@@ -693,7 +693,7 @@ window.FIREBASE_CONFIG = {
   <section class="panel" id="ranking">
     <div class="rk-beta"><b>BETA · en desarrollo.</b> Esta página todavía no está completa: los números y las reglas se siguen revisando y pueden cambiar.</div>
     <div class="rk-sw" id="rkSw"><button data-m="futuros" class="on">Futuros</button><button data-m="cfd">CFD</button><button data-m="mixto">Mixto (futuros + CFD)</button><button data-m="reglas">Empresas de fondeo</button></div>
-    <div class="rk-buscar"><input id="rkBuscar" type="search" placeholder="Buscar firma o cuenta (ej. Lucid, Apex, Flex)…" autocomplete="off"></div>
+    <div class="rk-buscar"><input id="rkBuscar" type="search" placeholder="Buscar firma o cuenta (ej. Lucid, Apex, Flex)…" autocomplete="off"><span class="sub"> · Toca el título de una columna (ej. "Pasan de 10") para ordenar por ella.</span></div>
     <div class="sub" id="rkFecha"></div>
     <div id="rkBody"><div class="card"><div class="sub">Cargando…</div></div></div>
   </section>
@@ -1020,6 +1020,25 @@ async function renderRanking(){
   $("rkFecha").textContent=rkData.fecha?("Actualizado: "+rkData.fecha):"";
   body.innerHTML=({cfd:rkData.cfd_html,reglas:rkData.reglas_html,mixto:rkData.mix_html}[rkModo]||(rkModo==="futuros"?rkData.fut_html:""))||'<div class="card"><div class="sub">Sin datos para esta sección.</div></div>';
   const q=$("rkBuscar"); q.oninput=rkFiltrar; rkFiltrar();
+  rkOrdenable();
+}
+function rkOrdenable(){   // clic en el título de una columna = ordenar la tabla por esa columna (2.º clic invierte)
+  const num=t=>{ const m=(t||"").replace(/,/g,"").match(/-?\d+(\.\d+)?/); return m?parseFloat(m[0]):null; };
+  document.querySelectorAll("#rkBody table").forEach(tb=>{
+    const head=tb.querySelector("tr"); if(!head||!head.querySelector("th")) return;
+    [...head.cells].forEach((th,ci)=>{
+      if(th.textContent.trim()==="#"||/plan|cómo/i.test(th.textContent)) return;
+      th.style.cursor="pointer"; th.title="Ordenar por esta columna";
+      th.onclick=()=>{
+        const asc=th.dataset.ord==="desc"; [...head.cells].forEach(c=>{ delete c.dataset.ord; c.textContent=c.textContent.replace(/ [▲▼]$/,""); });
+        th.dataset.ord=asc?"asc":"desc"; th.textContent+=asc?" ▲":" ▼";
+        const filas=[...tb.querySelectorAll("tr")].slice(1);
+        filas.sort((a,b)=>{ const x=a.cells[ci]?a.cells[ci].textContent:"", y=b.cells[ci]?b.cells[ci].textContent:""; const nx=num(x), ny=num(y);
+          const r=(nx!==null&&ny!==null)?nx-ny:x.localeCompare(y,"es"); return asc?r:-r; });
+        filas.forEach(f=>tb.appendChild(f));
+      };
+    });
+  });
 }
 function rkFiltrar(){      // buscador: deja solo las filas cuya cuenta/firma contiene el texto (sin tildes ni mayúsculas)
   const norm=t=>(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
