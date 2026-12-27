@@ -2579,7 +2579,7 @@ renderAll();
     logVisita(GF, gdb, "invitado");
     const gone=m=>{ IP.gate("loading",m||"Este enlace no es válido o ya fue desactivado. Pídele uno nuevo a Andrés."); IP.status("off","Enlace inactivo"); };
     if(IP.guest==="public"){ gone(); return; }      // la vista pública sigue desactivada (14-dic-2026)
-    IP.rankingTP=async(f)=>{ const d=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rktp"+f)); return d.exists()?d.data():null; };
+    IP.rankingTP=async(f)=>{ const d=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rktp"+f)); if(!d.exists()) return null; const o=d.data(); try{ const t2=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rktp"+f+"t")); if(t2.exists()&&t2.data().tam_html_gz) o.tam_html_gz=t2.data().tam_html_gz; }catch(e){} return o; };
     IP.ranking=async()=>{ const d=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-ranking")); if(!d.exists()) return null; const o=d.data(); try{ const t=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rktam")); if(t.exists()) { const td=t.data(); o.tam_html=td.tam_html; o.tam_html_gz=td.tam_html_gz; } }catch(e){} try{ const pz=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rkpar")); if(pz.exists()) o.par_html_gz=pz.data().par_html_gz; }catch(e){} try{ const ct=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rkcfdt")); if(ct.exists()&&ct.data().cfd_html_gz){ o.cfd_html_gz=ct.data().cfd_html_gz; delete o.cfd_html; } }catch(e){} return o; };
     GF.onSnapshot(GF.doc(gdb,"shared",IP.guest),{},snap=>{
       if(!snap.exists()){ if(snap.metadata&&snap.metadata.fromCache) return; gone(); return; }
@@ -2701,8 +2701,8 @@ renderAll();
         try{ const r=await F.getDoc(F.doc(db,"users",user.uid,"ranking","tam")); if(r.exists()) await F.setDoc(sharedRef(token+"-rktam"),Object.assign({},r.data(),{ownerUid:user.uid,active:true})); }catch(e){ console.warn("ranking tam invitado:",e&&e.code||e); }
         try{ const r=await F.getDoc(F.doc(db,"users",user.uid,"ranking","par")); if(r.exists()) await F.setDoc(sharedRef(token+"-rkpar"),Object.assign({},r.data(),{ownerUid:user.uid,active:true})); }catch(e){ console.warn("ranking parejas invitado:",e&&e.code||e); }
         try{ const r=await F.getDoc(F.doc(db,"users",user.uid,"ranking","cfdt")); if(r.exists()) await F.setDoc(sharedRef(token+"-rkcfdt"),Object.assign({},r.data(),{ownerUid:user.uid,active:true})); }catch(e){ console.warn("ranking cfd tamaños invitado:",e&&e.code||e); }
-        for(const f of ["75","50","30"]){ try{ const r=await F.getDoc(F.doc(db,"users",user.uid,"ranking","tp"+f)); if(r.exists()) await F.setDoc(sharedRef(token+"-rktp"+f),Object.assign({},r.data(),{ownerUid:user.uid,active:true})); }catch(e){ console.warn("ranking tp invitado:",e&&e.code||e); } }
-        if(old){ try{ await F.deleteDoc(sharedRef(old)); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-ranking")); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-rktam")); }catch(e){} for(const f of ["75","50","30"]){ try{ await F.deleteDoc(sharedRef(old+"-rktp"+f)); }catch(e){} } try{ await F.deleteDoc(sharedRef(old+"-rkpar")); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-rkcfdt")); }catch(e){} }
+        for(const f of ["75","50","30","75t","50t","30t"]){ try{ const r=await F.getDoc(F.doc(db,"users",user.uid,"ranking","tp"+f)); if(r.exists()) await F.setDoc(sharedRef(token+"-rktp"+f),Object.assign({},r.data(),{ownerUid:user.uid,active:true})); }catch(e){ console.warn("ranking tp invitado:",e&&e.code||e); } }
+        if(old){ try{ await F.deleteDoc(sharedRef(old)); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-ranking")); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-rktam")); }catch(e){} for(const f of ["75","50","30","75t","50t","30t"]){ try{ await F.deleteDoc(sharedRef(old+"-rktp"+f)); }catch(e){} } try{ await F.deleteDoc(sharedRef(old+"-rkpar")); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-rkcfdt")); }catch(e){} }
         return share;
       },
       async revoke(){
@@ -2711,7 +2711,7 @@ renderAll();
         await F.deleteDoc(sharedRef(share.token));      // primero se corta el acceso
         try{ await F.deleteDoc(sharedRef(share.token+"-ranking")); }catch(e){}
         try{ await F.deleteDoc(sharedRef(share.token+"-rktam")); }catch(e){}
-        for(const f of ["75","50","30"]){ try{ await F.deleteDoc(sharedRef(share.token+"-rktp"+f)); }catch(e){} }
+        for(const f of ["75","50","30","75t","50t","30t"]){ try{ await F.deleteDoc(sharedRef(share.token+"-rktp"+f)); }catch(e){} }
         try{ await F.deleteDoc(sharedRef(share.token+"-rkpar")); }catch(e){}
         try{ await F.deleteDoc(sharedRef(share.token+"-rkcfdt")); }catch(e){}
         await F.deleteDoc(shareRef()); share=null;
@@ -2793,7 +2793,7 @@ renderAll();
     // Finanzas personales: doc privado users/{uid}/finanzas/actual. La pestaña solo aparece si las reglas dejan leerlo (= dueño).
     const finRef=F.doc(db,"users",u.uid,"finanzas","actual");
     IP.finanzas=async()=>{ const d=await F.getDoc(finRef); return d.exists()?d.data():null; };
-    IP.rankingTP=async(f)=>{ const d=await F.getDoc(F.doc(db,"users",u.uid,"ranking","tp"+f)); return d.exists()?d.data():null; };
+    IP.rankingTP=async(f)=>{ const d=await F.getDoc(F.doc(db,"users",u.uid,"ranking","tp"+f)); if(!d.exists()) return null; const o=d.data(); try{ const t2=await F.getDoc(F.doc(db,"users",u.uid,"ranking","tp"+f+"t")); if(t2.exists()&&t2.data().tam_html_gz) o.tam_html_gz=t2.data().tam_html_gz; }catch(e){} return o; };
     IP.ranking=async()=>{ const d=await F.getDoc(F.doc(db,"users",u.uid,"ranking","actual")); if(!d.exists()) return null; const o=d.data(); try{ const t=await F.getDoc(F.doc(db,"users",u.uid,"ranking","tam")); if(t.exists()) { const td=t.data(); o.tam_html=td.tam_html; o.tam_html_gz=td.tam_html_gz; } }catch(e){} try{ const pz=await F.getDoc(F.doc(db,"users",u.uid,"ranking","par")); if(pz.exists()) o.par_html_gz=pz.data().par_html_gz; }catch(e){} try{ const ct=await F.getDoc(F.doc(db,"users",u.uid,"ranking","cfdt")); if(ct.exists()&&ct.data().cfd_html_gz){ o.cfd_html_gz=ct.data().cfd_html_gz; delete o.cfd_html; } }catch(e){} return o; };
     if(!IP.guest) F.getDoc(finRef).then(d=>{ if(user&&user.uid===u.uid&&d.exists()) document.body.classList.add("fin-owner"); }).catch(()=>{});
     let reconciled=false;
