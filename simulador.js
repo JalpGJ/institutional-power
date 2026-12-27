@@ -326,7 +326,7 @@
     '.rks .choice button.on{border-color:var(--accent);background:var(--accent-bg)}' +
     '.rks .choice button.on b::before{content:"● ";color:var(--accent)}' +
     '.rks .choice button:disabled{opacity:.45;cursor:not-allowed}' +
-    '.rks .panel{margin-top:14px}' +
+    '.rks .rks-panel{margin-top:14px}' +
     '.rks .frase{font-size:15px;line-height:1.55;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 14px}' +
     '.rks .frase+.frase{margin-top:8px}' +
     '.rks .barra{margin-top:14px}' +
@@ -555,7 +555,7 @@
       '<button type="button" role="radio" data-modo="yo"><b>Mi propio plan</b><span>Tú pones el objetivo y el stop, paso a paso.</span></button>' +
       '</div>' +
       // a) plan del ranking / balanceado
-      '<div class="panel" id="' + id('pRk') + '">' +
+      '<div class="rks-panel" id="' + id('pRk') + '">' +
       '<div class="frase" id="' + id('balTxt') + '" hidden></div>' +
       '<div class="frase" id="' + id('rkTxt') + '"></div>' +
       '<div class="barra" id="' + id('aBox') + '"><div class="tit"><span>Cuánto retiras cada vez</span></div>' +
@@ -568,7 +568,7 @@
       '<div id="' + id('balBox') + '" hidden></div>' +
       '</div>' +
       // b) mi propio plan
-      '<div class="panel" id="' + id('pYo') + '" hidden>' +
+      '<div class="rks-panel" id="' + id('pYo') + '" hidden>' +
       '<div class="step"><h4><span class="num">1</span><span>Primer trade (día grande)</span></h4>' +
       '<label class="sw" for="' + id('gr') + '"><input type="checkbox" role="switch" id="' + id('gr') + '" checked><span class="tr"></span><span id="' + id('grt') + '"></span></label>' +
       '<div class="g1" id="' + id('g1') + '"><div class="rks-row">' +
