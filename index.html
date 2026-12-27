@@ -410,7 +410,8 @@
   .rk-dlg{box-sizing:border-box;width:min(640px,94vw);max-width:94vw;margin:auto;inset:0;position:fixed;overflow-wrap:anywhere;max-height:86vh;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:16px;padding:18px 20px}
   .rk-dlg::backdrop{background:rgba(0,0,0,.65)}
   .rk-dlg h3{margin:0 0 4px}.rk-dlg ul{margin:4px 0 10px;padding-left:20px;line-height:1.55}.rk-dlg p{margin:10px 0 4px}
-  .rk-dlg form{display:flex;justify-content:flex-end;margin-top:12px}
+  .rk-dlg form{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .rk-dlg form a.btn{text-decoration:none;display:inline-flex;align-items:center}
   ol.rk-pasos{margin:4px 0 6px;padding-left:20px;line-height:1.55}
   hr.rk-hr{border:0;border-top:1px solid var(--line);margin:10px 0}
   #rkBody details[open]{min-width:300px}
@@ -435,6 +436,11 @@
   #rkBody .kpis{display:flex;gap:12px;flex-wrap:wrap} #rkBody .kpi{flex:1;min-width:200px}
   #rkBody .big{font-size:20px;font-weight:700;font-family:var(--font-display)} #rkBody .note{font-size:13px;color:var(--muted)}
   #rkBody ol,#rkBody ul{padding-left:20px;margin:6px 0}
+  .rk-intro{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 18px;margin:4px 0 12px;line-height:1.6}
+  .rk-intro h2{margin:0 0 6px;font-size:19px} .rk-intro p{margin:6px 0} .rk-intro ul{margin:4px 0 8px;padding-left:20px}
+  .rk-intro details{margin-top:6px} .rk-intro summary{cursor:pointer;color:var(--accent-ink);font-weight:600;min-height:28px;padding:3px 0}
+  #rkBody .card{padding:16px 18px;margin:14px 0} #rkBody .note{line-height:1.6} #rkBody td{line-height:1.45}
+  #rkBody h3{font-size:17px}
   .rk-beta{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber);border-radius:12px;padding:8px 12px;margin:4px 0 10px;font-size:13.5px}
   .rk-buscar input{width:100%;max-width:420px;background:var(--card2);color:var(--ink);border:1px solid var(--line2);border-radius:10px;padding:8px 12px;font-size:14px;margin-bottom:6px}
   #rkBody .rk-nav{position:sticky;top:0;z-index:5;display:flex;gap:6px;flex-wrap:wrap;background:var(--bg);padding:8px 0;margin-bottom:4px}
@@ -737,6 +743,26 @@ window.FIREBASE_CONFIG = {
   <!-- ===================== RANKING DE FIRMAS (dueño + invitado). Datos: users/{uid}/ranking/actual y shared/{token}-ranking ===================== -->
   <section class="panel" id="ranking">
     <div class="rk-beta"><b>BETA · en desarrollo.</b> Esta página todavía no está completa: los números y las reglas se siguen revisando y pueden cambiar.</div>
+    <div class="rk-intro">
+      <h2>¿Qué es el Ranking de firmas?</h2>
+      <p>Es una herramienta que compara automáticamente todas las cuentas de fondeo (futuros y CFD) y te dice <b>cuáles te devuelven más dinero por cada dólar que pagas</b>, necesitando <b>menos plata para aguantar</b> las rachas malas.</p>
+      <details><summary>¿Cómo se puede calificar una cuenta sin mirar el mercado?</summary>
+        <p>En una cuenta de fondeo <b>las reglas fijan el juego</b>: cuánto tienes que ganar, cuánto puedes perder, cuánto puedes retirar y cuándo. Si cada trade es como lanzar una moneda bien lanzada, la probabilidad de ganarlo la deciden tu objetivo y tu stop:</p>
+        <ul><li>Stop $500 y objetivo $500 → ganas 1 de cada 2 veces.</li><li>Stop $500 y objetivo $1,000 → ganas 1 de cada 3 veces.</li></ul>
+        <p>Con eso y las reglas de cada cuenta se simula 10,000 veces cada una: cuántas de cada 10 se pasan, cuánto deja la fondeada en retiros y cuántas se queman. Así se mide <b>la cuenta</b>, no al trader. Una estrategia buena suma encima. Y en el 🧪 Simulador puedes comprobar que con el mercado real del Nasdaq los números salen muy parecidos.</p>
+      </details>
+      <details><summary>¿Qué vas a encontrar aquí?</summary>
+        <ul>
+          <li><b>Resumen:</b> las 3 mejores cuentas de cada pestaña.</li>
+          <li><b>Puntuación de 1 a 10:</b> mitad por cuánto te devuelve cada $1 y mitad por el <b>capital para aguantar</b> (lo que necesitas para comprar evaluaciones hasta tener 90% de probabilidad de cobrar al menos una vez). Más alta = multiplica más con menos plata.</li>
+          <li><b>Plan automático:</b> cada cuenta trae su plan paso a paso (objetivo y stop de cada día), el que deja más dinero según sus reglas. Toca <b>Ver plan</b>.</li>
+          <li><b>Reglas:</b> toca el nombre de una cuenta para ver todas sus reglas y el enlace a su página oficial.</li>
+          <li><b>🧪 Simulador:</b> prueba el plan con el mercado real del Nasdaq de los últimos 3 años.</li>
+          <li><b>Pestañas:</b> Futuros 50K · Futuros en todos los tamaños con precio · CFD · Mixto (todas juntas) · Parejas (cobertura entre dos firmas) · Simulador · Empresas de fondeo (reglas de cada firma).</li>
+          <li><b>Objetivo de la fondeada:</b> mira cómo cambia todo si usas un objetivo más chico que el recomendado (75%, 50% o 30%).</li>
+        </ul>
+      </details>
+    </div>
     <div class="rk-sw" id="rkSw"><button data-m="futuros" class="on">Futuros 50K</button><button data-m="tam">Futuros: todos los tamaños + precio</button><button data-m="cfd">CFD</button><button data-m="mixto">Mixto (futuros + CFD)</button><button data-m="parejas">🤝 Parejas (cobertura)</button><button data-m="sim">🧪 Simulador</button><button data-m="reglas">Empresas de fondeo</button></div>
     <div class="rk-tp" id="rkTPbox"><label for="rkTP">Objetivo de la fondeada:</label> <select id="rkTP"><option value="">100% · el recomendado</option><option value="75">75% del recomendado</option><option value="50">50% del recomendado</option><option value="30">30% del recomendado</option></select><span class="sub"> · Cambia todo el ranking: mismo stop, objetivo más chico en cada trade de la fondeada.</span></div>
     <div class="rk-buscar"><input id="rkBuscar" type="search" aria-label="Buscar firma o cuenta" placeholder="Buscar firma o cuenta (ej. Lucid, Apex, Flex)…" autocomplete="off"><span class="sub"> · Toca el título de una columna (ej. "Pasan de 10") para ordenar por ella.</span></div>
@@ -1096,7 +1122,9 @@ function rkReg(id){         // tarjeta con las reglas de la cuenta (las plantill
   let d=document.getElementById("rkDlg");
   if(!d){ d=document.createElement("dialog"); d.id="rkDlg"; d.className="rk-dlg"; d.setAttribute("aria-label","Reglas de la cuenta"); document.body.appendChild(d);
     d.addEventListener("click",e=>{ if(e.target===d) d.close(); }); }
-  d.innerHTML='<div class="rk-dlg-in">'+t.innerHTML+'</div><form method="dialog"><button class="btn accent">Cerrar</button></form>';
+  const uEl=t.content?t.content.querySelector("[data-url]"):null, u=uEl?uEl.getAttribute("data-url"):"";
+  const ir=/^https:\/\//.test(u)?'<a class="btn" href="'+u.replace(/"/g,"&quot;")+'" target="_blank" rel="noopener noreferrer">Ir a página oficial ↗</a>':'';
+  d.innerHTML='<div class="rk-dlg-in">'+t.innerHTML+'</div><form method="dialog" class="rk-dlg-bt">'+ir+'<button class="btn accent">Cerrar</button></form>';
   d.showModal(); d.scrollTop=0; requestAnimationFrame(()=>{ d.scrollTop=0; });
 }
 function rkOrdenable(){   // clic en el título de una columna = ordenar la tabla por esa columna (2.º clic invierte)
@@ -2545,7 +2573,7 @@ renderAll();
     const gone=m=>{ IP.gate("loading",m||"Este enlace no es válido o ya fue desactivado. Pídele uno nuevo a Andrés."); IP.status("off","Enlace inactivo"); };
     if(IP.guest==="public"){ gone(); return; }      // la vista pública sigue desactivada (14-dic-2026)
     IP.rankingTP=async(f)=>{ const d=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rktp"+f)); return d.exists()?d.data():null; };
-    IP.ranking=async()=>{ const d=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-ranking")); if(!d.exists()) return null; const o=d.data(); try{ const t=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rktam")); if(t.exists()) { const td=t.data(); o.tam_html=td.tam_html; o.tam_html_gz=td.tam_html_gz; } }catch(e){} try{ const pz=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rkpar")); if(pz.exists()) o.par_html_gz=pz.data().par_html_gz; }catch(e){} return o; };
+    IP.ranking=async()=>{ const d=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-ranking")); if(!d.exists()) return null; const o=d.data(); try{ const t=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rktam")); if(t.exists()) { const td=t.data(); o.tam_html=td.tam_html; o.tam_html_gz=td.tam_html_gz; } }catch(e){} try{ const pz=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rkpar")); if(pz.exists()) o.par_html_gz=pz.data().par_html_gz; }catch(e){} try{ const ct=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rkcfdt")); if(ct.exists()&&ct.data().cfd_html_gz){ o.cfd_html_gz=ct.data().cfd_html_gz; delete o.cfd_html; } }catch(e){} return o; };
     GF.onSnapshot(GF.doc(gdb,"shared",IP.guest),{},snap=>{
       if(!snap.exists()){ if(snap.metadata&&snap.metadata.fromCache) return; gone(); return; }
       IP.applyRemote(snap.data()); IP.gate(null);
@@ -2665,8 +2693,9 @@ renderAll();
         try{ const r=await F.getDoc(F.doc(db,"users",user.uid,"ranking","actual")); if(r.exists()) await F.setDoc(sharedRef(token+"-ranking"),Object.assign({},r.data(),{ownerUid:user.uid,active:true})); }catch(e){ console.warn("ranking invitado:",e&&e.code||e); }
         try{ const r=await F.getDoc(F.doc(db,"users",user.uid,"ranking","tam")); if(r.exists()) await F.setDoc(sharedRef(token+"-rktam"),Object.assign({},r.data(),{ownerUid:user.uid,active:true})); }catch(e){ console.warn("ranking tam invitado:",e&&e.code||e); }
         try{ const r=await F.getDoc(F.doc(db,"users",user.uid,"ranking","par")); if(r.exists()) await F.setDoc(sharedRef(token+"-rkpar"),Object.assign({},r.data(),{ownerUid:user.uid,active:true})); }catch(e){ console.warn("ranking parejas invitado:",e&&e.code||e); }
+        try{ const r=await F.getDoc(F.doc(db,"users",user.uid,"ranking","cfdt")); if(r.exists()) await F.setDoc(sharedRef(token+"-rkcfdt"),Object.assign({},r.data(),{ownerUid:user.uid,active:true})); }catch(e){ console.warn("ranking cfd tamaños invitado:",e&&e.code||e); }
         for(const f of ["75","50","30"]){ try{ const r=await F.getDoc(F.doc(db,"users",user.uid,"ranking","tp"+f)); if(r.exists()) await F.setDoc(sharedRef(token+"-rktp"+f),Object.assign({},r.data(),{ownerUid:user.uid,active:true})); }catch(e){ console.warn("ranking tp invitado:",e&&e.code||e); } }
-        if(old){ try{ await F.deleteDoc(sharedRef(old)); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-ranking")); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-rktam")); }catch(e){} for(const f of ["75","50","30"]){ try{ await F.deleteDoc(sharedRef(old+"-rktp"+f)); }catch(e){} } try{ await F.deleteDoc(sharedRef(old+"-rkpar")); }catch(e){} }
+        if(old){ try{ await F.deleteDoc(sharedRef(old)); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-ranking")); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-rktam")); }catch(e){} for(const f of ["75","50","30"]){ try{ await F.deleteDoc(sharedRef(old+"-rktp"+f)); }catch(e){} } try{ await F.deleteDoc(sharedRef(old+"-rkpar")); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-rkcfdt")); }catch(e){} }
         return share;
       },
       async revoke(){
@@ -2677,6 +2706,7 @@ renderAll();
         try{ await F.deleteDoc(sharedRef(share.token+"-rktam")); }catch(e){}
         for(const f of ["75","50","30"]){ try{ await F.deleteDoc(sharedRef(share.token+"-rktp"+f)); }catch(e){} }
         try{ await F.deleteDoc(sharedRef(share.token+"-rkpar")); }catch(e){}
+        try{ await F.deleteDoc(sharedRef(share.token+"-rkcfdt")); }catch(e){}
         await F.deleteDoc(shareRef()); share=null;
       },
       rules:rulesText
@@ -2757,7 +2787,7 @@ renderAll();
     const finRef=F.doc(db,"users",u.uid,"finanzas","actual");
     IP.finanzas=async()=>{ const d=await F.getDoc(finRef); return d.exists()?d.data():null; };
     IP.rankingTP=async(f)=>{ const d=await F.getDoc(F.doc(db,"users",u.uid,"ranking","tp"+f)); return d.exists()?d.data():null; };
-    IP.ranking=async()=>{ const d=await F.getDoc(F.doc(db,"users",u.uid,"ranking","actual")); if(!d.exists()) return null; const o=d.data(); try{ const t=await F.getDoc(F.doc(db,"users",u.uid,"ranking","tam")); if(t.exists()) { const td=t.data(); o.tam_html=td.tam_html; o.tam_html_gz=td.tam_html_gz; } }catch(e){} try{ const pz=await F.getDoc(F.doc(db,"users",u.uid,"ranking","par")); if(pz.exists()) o.par_html_gz=pz.data().par_html_gz; }catch(e){} return o; };
+    IP.ranking=async()=>{ const d=await F.getDoc(F.doc(db,"users",u.uid,"ranking","actual")); if(!d.exists()) return null; const o=d.data(); try{ const t=await F.getDoc(F.doc(db,"users",u.uid,"ranking","tam")); if(t.exists()) { const td=t.data(); o.tam_html=td.tam_html; o.tam_html_gz=td.tam_html_gz; } }catch(e){} try{ const pz=await F.getDoc(F.doc(db,"users",u.uid,"ranking","par")); if(pz.exists()) o.par_html_gz=pz.data().par_html_gz; }catch(e){} try{ const ct=await F.getDoc(F.doc(db,"users",u.uid,"ranking","cfdt")); if(ct.exists()&&ct.data().cfd_html_gz){ o.cfd_html_gz=ct.data().cfd_html_gz; delete o.cfd_html; } }catch(e){} return o; };
     if(!IP.guest) F.getDoc(finRef).then(d=>{ if(user&&user.uid===u.uid&&d.exists()) document.body.classList.add("fin-owner"); }).catch(()=>{});
     let reconciled=false;
     IP.gate("loading","Sincronizando tus datos…"); IP.gateErr("");
