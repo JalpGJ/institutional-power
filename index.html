@@ -1128,7 +1128,9 @@ function rkReg(id){         // tarjeta con las reglas de la cuenta (las plantill
   d.showModal(); d.scrollTop=0; requestAnimationFrame(()=>{ d.scrollTop=0; });
 }
 function rkOrdenable(){   // clic en el título de una columna = ordenar la tabla por esa columna (2.º clic invierte)
-  const num=t=>{ const m=(t||"").replace(/,/g,"").match(/-?\d+(\.\d+)?/); return m?parseFloat(m[0]):null; };
+  // número de la celda: "−$355" es negativo; "—", "❓" y vacío no tienen número (van al final)
+  const num=t=>{ t=(t||"").replace(/,/g,"").replace(/\u2212/g,"-").trim(); if(!t||/^[—❓-]$/.test(t)) return null; const m=t.replace(/\$/g,"").match(/-?\d+(\.\d+)?/); return m?parseFloat(m[0]):null; };
+  const vacia=t=>{ t=(t||"").trim(); return !t||t==="—"||t==="❓"; };
   document.querySelectorAll("#rkBody table").forEach(tb=>{
     const head=tb.querySelector("tr"); if(!head||!head.querySelector("th")) return;
     [...head.cells].forEach((th,ci)=>{
@@ -1138,8 +1140,13 @@ function rkOrdenable(){   // clic en el título de una columna = ordenar la tabl
         const asc=th.dataset.ord==="desc"; [...head.cells].forEach(c=>{ delete c.dataset.ord; c.textContent=c.textContent.replace(/ [▲▼]$/,""); });
         th.dataset.ord=asc?"asc":"desc"; th.textContent+=asc?" ▲":" ▼";
         const filas=[...tb.querySelectorAll("tr")].slice(1);
-        filas.sort((a,b)=>{ const x=a.cells[ci]?a.cells[ci].textContent:"", y=b.cells[ci]?b.cells[ci].textContent:""; const nx=num(x), ny=num(y);
-          const r=(nx!==null&&ny!==null)?nx-ny:x.localeCompare(y,"es"); return asc?r:-r; });
+        const texto=/cuenta|firma|nombre/i.test(th.textContent);   // columnas de nombres: orden alfabético
+        filas.sort((a,b)=>{ const x=a.cells[ci]?a.cells[ci].textContent:"", y=b.cells[ci]?b.cells[ci].textContent:"";
+          const vx=vacia(x), vy=vacia(y); if(vx||vy) return vx===vy?0:(vx?1:-1);      // sin dato: siempre al final
+          if(texto) { const r=x.trim().localeCompare(y.trim(),"es",{numeric:true}); return asc?r:-r; }
+          const nx=num(x), ny=num(y);
+          if(nx===null||ny===null) return nx===ny?x.localeCompare(y,"es"):(nx===null?1:-1);
+          const r=nx-ny; return asc?r:-r; });
         filas.forEach(f=>tb.appendChild(f));
       };
     });
@@ -2859,6 +2866,6 @@ renderAll();
   new MutationObserver(()=>{ clearTimeout(unir.t); unir.t=setTimeout(unir,150); }).observe(document.body,{childList:true,subtree:true});
 })();
 </script>
-<script src="simulador.js?v=20261227b" defer></script>
+<script src="simulador.js?v=20261227c" defer></script>
 </body>
 </html>

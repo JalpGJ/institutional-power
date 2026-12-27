@@ -44,7 +44,8 @@
       pct: f.pct || 0, B: f.B || 0, new2x: !!f.new2x,
       minprofit: f.minprofit === undefined || f.minprofit === null ? -INF : f.minprofit,
       minpay: f.minpay, maxN: nz(f.maxN, 5), neto: f.split * (1 - (f.fee || 0)),
-      reset: !!f.reset_tras_retiro, ttot: f.tope_total || INF
+      reset: !!f.reset_tras_retiro, ttot: f.tope_total || INF,
+      gmax: f.gmax && f.gmax.v ? f.gmax : null      // ganancia máxima por día (solo se aplica en el mercado real)
     };
   }
   // plan guardado del ranking (formato motor.py) -> plan del simulador
@@ -56,11 +57,22 @@
       bigSL: INF, tpq: Math.max(F.q, 100), modoMin: false, sinGrande: false
     };
   }
-  // plan del usuario
+  /* plan del usuario. u.tipo: 'grande' (día grande y luego días chicos) · 'subir' (sube de a poco hasta poder retirar,
+     igual que los planes del ranking que no son de día grande) · 'chicos' (solo días chicos).
+     Los stops con u.*Todo = true son "todo lo que quede hasta el límite" (= 'all' del ranking).
+     Retiro: 'max' = todo lo que la cuenta deja (como el ranking) · 'min' = el retiro mínimo · 'monto' = u.monto
+     (en 'subir', 'monto' = lo que se puso en "cuánto quiero retirar cada vez"). */
   function polUsuario(u, F) {
+    var tam = F.raw.tam || 50000, tipo = u.tipo || (u.grande === false ? 'chicos' : 'grande');
+    var sig = u.slChicoTodo ? INF : u.slChico;
+    var montoX = u.retiro === 'max' ? null : (tipo === 'subir' ? u.A : (u.retiro === 'min' ? F.minpay : u.monto));
+    if (tipo === 'subir') {
+      return { A: u.A, sig: sig, slb: u.slbTodo ? INF : u.slb, K: u.Ksin ? INF : u.K, emb: false, big: 0, bigSL: INF,
+        tpq: u.tpChico, modoMin: false, montoX: montoX || null, sinGrande: false };
+    }
     return {
-      A: 500 * (F.raw.tam || 50000) / 50000, sig: u.slChico, slb: INF, K: INF, emb: true, big: u.grande ? u.tpGrande : 0,
-      bigSL: u.slGrande, tpq: u.tpChico, modoMin: u.retiro === 'min', sinGrande: !u.grande
+      A: u.Aemb || 500 * tam / 50000, sig: sig, slb: INF, K: u.Kemb || INF, emb: true, big: tipo === 'grande' ? u.tpGrande : 0,
+      bigSL: u.slGrandeTodo ? INF : u.slGrande, tpq: u.tpChico, modoMin: false, montoX: montoX || null, sinGrande: tipo !== 'grande'
     };
   }
 
@@ -68,7 +80,7 @@
     s = s || {};
     s.p = 0; s.hw = 0; s.locked = false; s.ffix = 0; s.alive = true; s.done = false; s.npay = 0; s.rec = 0; s.cs = 0;
     s.best = 0; s.wd = 0; s.dsp = 0; s.bigdone = false; s.maxpay = 0; s.paid = 0; s.base0 = 0; s.hinch = false;
-    s.ultimo = null;
+    s.ultimo = null; s.cerradaGm = false;
     return s;
   }
   function floorOf(F, s) {
@@ -101,13 +113,15 @@
     if (F.new2x) amt = Math.min(amt, 2 * cyc);
     var left = F.ttot - s.paid;
     amt = Math.min(amt, left);
-    var Aeff = P.emb ? F.minpay : Math.max(Math.min(P.A, capk), F.minpay);
+    // P.montoX (solo "mi propio plan"): monto fijo de cada retiro; en el embudo también es lo que hay que poder sacar
+    var mX = P.montoX ? Math.max(Math.min(P.montoX, capk), F.minpay) : 0;
+    var Aeff = P.emb ? (mX || F.minpay) : Math.max(Math.min(P.A, capk), F.minpay);
     var base = s.wd >= F.n && cyc >= F.cmin[k] - 1e-9 && s.p >= F.minprofit && cyc > 0;
     if (base && F.cons) base = s.best <= F.cons[k] * cyc + 1e-9;
     if (base) base = (amt >= Aeff - 1e-9) || (left <= Aeff && amt >= left - 1e-9 && amt > 0);
     var elig = base && s.dsp >= F.freq[k];
     if (elig) {
-      var X = P.modoMin ? Math.min(amt, Aeff) : amt;
+      var X = mX ? Math.min(amt, mX) : (P.modoMin ? Math.min(amt, Aeff) : amt);
       s.rec += X * F.neto;
       if (X > s.maxpay) s.maxpay = X;
       s.p -= X; s.npay++;
@@ -197,22 +211,28 @@
   }
 
   // ------------------------------------------------------------------ MERCADO REAL
+  function regsDe(txt) {
+    var toks = txt.split(',');
+    var r = new Int32Array(toks.length);
+    r[0] = -parseInt(toks[0], 36);
+    var M = 0;
+    for (var j = 1; j < toks.length; j += 2) {
+      M += parseInt(toks[j], 36);
+      r[j] = M; r[j + 1] = M - parseInt(toks[j + 1], 36);
+    }
+    return r;
+  }
+  /* cada día: r/c = una COMPRA a las 9:30; v = {r, c} una VENTA (si los datos la traen); moneda = cara o sello fijo del día */
   function decodeMercado(mk) {
     var dias = [];
-    var base = mk.base;
+    var base = mk.base, dv = mk.dias_v || null, coin = mulberry32(20231101);
     for (var i = 0; i < mk.dias.length; i++) {
       var e = mk.dias[i];
-      var toks = e[2].split(',');
-      var r = new Int32Array(toks.length);
-      r[0] = -parseInt(toks[0], 36);
-      var M = 0;
-      for (var j = 1; j < toks.length; j += 2) {
-        M += parseInt(toks[j], 36);
-        r[j] = M; r[j + 1] = M - parseInt(toks[j + 1], 36);
-      }
       var dt = new Date((base + e[0]) * 86400000);
       var iso = dt.toISOString().slice(0, 10);
-      dias.push({ f: iso, ym: iso.slice(0, 7), r: r, c: parseInt(e[1], 36), fin: e[3] || 959 });
+      var c = parseInt(e[1], 36);
+      dias.push({ f: iso, ym: iso.slice(0, 7), r: regsDe(e[2]), c: c, fin: e[3] || 959,
+        v: dv && dv[i] ? { r: regsDe(dv[i]), c: -c } : null, moneda: coin() < 0.5 });
     }
     return dias;
   }
@@ -233,7 +253,8 @@
   }
 
   function tradeMercado(F, P, s, TP, SL, room, floor, build, ctx) {
-    var dd = ctx.dias[ctx.i];
+    var dd0 = ctx.dias[ctx.i], venta = !!dd0.v && (ctx.dir === 'v' || (ctx.dir === 'a' && dd0.moneda));
+    var dd = venta ? dd0.v : dd0;
     var con = build ? ctx.cGrande : ctx.cChico;
     var k = (ctx.ppu || 2) * con / 4;            // MNQ: $2 por punto por contrato (CFD US100: $1 por punto por lote); datos en cuartos de punto
     var p0 = s.p, hit = false, o = ctx.out;
@@ -251,7 +272,12 @@
     } else {
       salidaDia(dd, TP, k, function () { return -SL; }, o);
     }
-    var pnl = o.pnl;
+    var pnl = o.pnl, gm = F.gmax, gmTipo = null;
+    // ganancia máxima por día de la firma (el motor del ranking no la tiene: solo aquí)
+    if (gm && pnl >= gm.v - 1e-9) {
+      gmTipo = gm.tipo;
+      if (gm.tipo === 'tope') { pnl = gm.v; if (o.pico > gm.v) o.pico = gm.v; }
+    }
     s.p = p0 + pnl;
     if (pnl > 1e-9) { if (pnl > s.best) s.best = pnl; if (pnl >= F.q - 1e-9) s.wd++; }
     if (P.emb && build) {
@@ -265,15 +291,20 @@
     if (F.trail === 1) dead = hit || s.p <= floorOf(F, s) + 1e-6;
     else dead = s.p <= floor + 1e-6;
     if (dead) s.alive = false;
-    ctx.ult = { tipo: o.tipo, pnl: pnl, build: build, TP: TP, SL: SL, con: con };
+    if (gmTipo === 'cierra' && s.alive) {
+      // Blue Guardian Zero: un día de $8,000 o más cierra la cuenta y eliges cobrar un pago fijo (se toma el pago)
+      s.rec += gm.pago || 0; s.npay++; s.ultimo = gm.pago || 0; if ((gm.pago || 0) > s.maxpay) s.maxpay = gm.pago || 0;
+      s.done = true; s.cerradaGm = true;
+    }
+    ctx.ult = { tipo: o.tipo, pnl: pnl, build: build, TP: TP, SL: SL, con: con, venta: venta, gm: gmTipo };
   }
 
   /* una cuenta que arranca el dia i0 y sigue hasta quemarse, terminar o acabar los datos.
      ppu = $ por punto por contrato/lote (2 = MNQ, por defecto; 1 = lote de CFD US100). */
-  function runMercado(F, P, dias, i0, cGrande, cChico, conDetalle, ppu) {
+  function runMercado(F, P, dias, i0, cGrande, cChico, conDetalle, ppu, dir) {
     var s = nuevaCuenta({});
     if (P.sinGrande) s.bigdone = true;
-    var ctx = { dias: dias, i: i0, cGrande: cGrande, cChico: cChico, out: {}, ppu: ppu || 2 };
+    var ctx = { dias: dias, i: i0, cGrande: cGrande, cChico: cChico, out: {}, ppu: ppu || 2, dir: dir || 'c' };
     var pagos = [], trades = 0, i = i0, hinchFecha = null, lineas = conDetalle ? [] : null;
     for (; i < dias.length; i++) {
       if (!s.alive || s.done) break;
@@ -281,11 +312,12 @@
       var npay0 = s.npay, h0 = s.hinch;
       var r = dia(F, P, s, tradeMercado, ctx);
       if (r === 0) pagos.push({ f: dias[i].f, bruto: s.ultimo, neto: s.ultimo * F.neto });
+      if (r === 2 && ctx.ult && ctx.ult.gm === 'cierra' && s.cerradaGm) pagos.push({ f: dias[i].f, bruto: s.ultimo, neto: s.ultimo, cierre: true });
       if (r === 2) trades++;
       if (s.hinch && !h0) hinchFecha = dias[i].f;
       if (lineas) lineas.push({ f: dias[i].f, r: r, t: ctx.ult, p: s.p, pago: r === 0 ? s.ultimo : null, vivo: s.alive });
     }
-    var estado = !s.alive ? 'quemada' : (s.done ? 'terminó' : 'sigue viva');
+    var estado = !s.alive ? 'quemada' : (s.cerradaGm ? 'cerrada' : (s.done ? 'terminó' : 'sigue viva'));
     return { rec: s.rec, npay: s.npay, pagos: pagos, dias: i - i0, trades: trades, estado: estado,
       hinch: s.hinch, hinchFecha: hinchFecha, fin: dias[Math.min(i, dias.length) - 1].f, saldo: s.p, lineas: lineas };
   }
@@ -299,21 +331,25 @@
     '.rks .note{font-size:13px;color:var(--muted);line-height:1.5}' +
     '.rks .hint{font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.45}' +
     '.rks .capl{font-size:12.5px;color:var(--amber);margin-top:4px;line-height:1.4}' +
-    '.rks .capl:empty{display:none}' +
+    '.rks .capl:empty,.rks .rks-ok:empty,.rks .pts:empty{display:none}' +
+    '.rks .rks-ok{font-size:12.5px;color:var(--ink);margin-top:6px;line-height:1.45}' +
     '.rks .rks-row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}' +
     '.rks .rks-f{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 180px}' +
     '.rks .rks-f.w2{flex:2 1 280px}' +
     '.rks label{font-size:12.5px;color:var(--muted)}' +
     '.rks input[type=number],.rks input[type=search],.rks select{font:inherit;font-size:15px;min-height:40px;padding:7px 10px;border:1px solid var(--line2);border-radius:10px;background:var(--card2);color:var(--ink);width:100%;min-width:0}' +
     '.rks input:focus,.rks select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}' +
+    '.rks input:disabled{opacity:.55}' +
     '.rks input[type=range]{width:100%;min-height:32px;margin:2px 0;accent-color:var(--accent)}' +
     '.rks fieldset{border:1px solid var(--line);border-radius:12px;padding:10px 12px 12px;margin:12px 0 0;min-width:0}' +
     '.rks legend{font-weight:600;font-size:14px;padding:0 6px;color:var(--ink)}' +
     '.rks .pts{font-size:12px;color:var(--faint,var(--muted))}' +
     '.rks .seg{display:flex;flex-wrap:wrap;gap:6px}' +
-    '.rks .seg button,.rks .btn2{font:inherit;font-size:13.5px;min-height:36px;padding:6px 14px;border-radius:999px;border:1px solid var(--line2);background:var(--card2);color:var(--ink);cursor:pointer}' +
+    '.rks .seg button,.rks .btn2{font:inherit;font-size:13.5px;min-height:36px;padding:6px 14px;border-radius:999px;border:1px solid var(--line2);background:var(--card2);color:var(--ink);cursor:pointer;text-align:left}' +
     '.rks .seg button.on{background:var(--accent-bg);border-color:var(--accent);font-weight:600}' +
     '.rks .btn2.sm{font-size:12.5px;min-height:30px;padding:4px 12px}' +
+    '.rks .rks-chk{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);min-height:30px;cursor:pointer}' +
+    '.rks .rks-chk input{width:18px;height:18px;margin:0;accent-color:var(--accent);flex:none}' +
     // reglas en palabras simples
     '.rks .rules{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 14px 12px;margin-top:12px}' +
     '.rks .rules h4{margin:0 0 2px;font-size:14px;color:var(--ink);font-weight:600}' +
@@ -336,14 +372,12 @@
     '.rks .step{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px}' +
     '.rks .step h4{margin:0 0 10px;font-size:14.5px;display:flex;gap:8px;align-items:flex-start;line-height:1.35}' +
     '.rks .step .num{display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--card2);border:1px solid var(--line2);align-items:center;justify-content:center;font-size:12px;flex:none}' +
-    '.rks .sw{display:inline-flex;align-items:center;gap:10px;min-height:36px;font-size:14px;color:var(--ink);cursor:pointer;position:relative}' +
-    '.rks .sw input{position:absolute;opacity:0;width:1px;height:1px}' +
-    '.rks .sw .tr{width:44px;height:26px;border-radius:13px;background:var(--line2);position:relative;flex:none;transition:background .15s}' +
-    '.rks .sw .tr::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}' +
-    '.rks .sw input:checked+.tr{background:var(--accent)}' +
-    '.rks .sw input:checked+.tr::after{left:21px}' +
-    '.rks .sw input:focus-visible+.tr{box-shadow:0 0 0 3px var(--accent-bg)}' +
     '.rks .g1{margin-top:10px}' +
+    // resumen del resultado (en el teléfono queda fijo abajo mientras ves el plan)
+    '.rks .rks-res{margin-top:12px;padding:9px 12px;border-radius:12px;background:var(--card2);border:1px solid var(--accent);font-size:14px;line-height:1.45}' +
+    '.rks .rks-res b{font-size:15px}' +
+    '.rks .rks-tam{margin-top:10px;font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}' +
+    '.rks .rks-aviso{font-size:14px;line-height:1.5;border-left:3px solid var(--red-ink,#ff8f80);background:var(--red-bg,rgba(255,90,70,.14));border-radius:0 10px 10px 0;padding:8px 12px;margin-top:10px}' +
     // resultados
     '.rks .head{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:4px}' +
     '.rks .head .l1{font-size:18px;line-height:1.4;font-weight:600}' +
@@ -353,6 +387,10 @@
     '.rks .kpi .k{font-size:12px;color:var(--muted)}' +
     '.rks .kpi .v{font-size:19px;font-weight:700;margin-top:4px;overflow-wrap:anywhere}' +
     '.rks .kpi .s{font-size:11.5px;color:var(--muted);margin-top:3px}' +
+    '.rks .rks-inf{display:inline}' +
+    '.rks .rks-inf>summary{display:inline;list-style:none;cursor:pointer;color:var(--muted);padding:0 3px;min-height:0}' +
+    '.rks .rks-inf>summary::-webkit-details-marker{display:none}' +
+    '.rks .rks-inf>div{font-size:12px;line-height:1.45;color:var(--muted);margin-top:4px;font-weight:400}' +
     '.rks .pos{color:var(--accent-ink,var(--accent))}.rks .neg{color:var(--red-ink,#ff8f80)}' +
     '.rks .patron{font-size:13.5px;line-height:1.5;border-left:3px solid var(--amber);background:var(--amber-bg);border-radius:0 10px 10px 0;padding:8px 12px;margin-top:10px}' +
     '.rks .table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px;margin-top:8px}' +
@@ -371,7 +409,9 @@
     '.rks ul{margin:4px 0 0 18px;padding:0}.rks li{margin:2px 0}' +
     '.rks .tiempo{font-size:11.5px;color:var(--faint,var(--muted));margin-top:10px}' +
     '@media (max-width:600px){.rks input[type=number],.rks input[type=search],.rks select{font-size:16px}.rks .kpi{flex:1 1 140px}.rks .kpi .v{font-size:17px}' +
-    '.rks .rks-f,.rks .rks-f.w2{flex:1 1 100%}.rks .choice button{flex:1 1 100%}.rks .head .l1{font-size:16.5px}}';
+    '.rks .rks-f,.rks .rks-f.w2{flex:1 1 100%}.rks .choice button{flex:1 1 100%}.rks .head .l1{font-size:16.5px}' +
+    '.rks table.rks-ancha{min-width:560px}.rks table.rks-media{min-width:440px}' +
+    '.rks .rks-res{position:sticky;bottom:8px;z-index:5;box-shadow:0 6px 24px rgba(0,0,0,.45)}}';
 
   function esc(t) { return String(t === null || t === undefined ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function $m(x) { if (x === null || x === undefined || !isFinite(x)) return '—'; var n = Math.round(x); return (n < 0 ? '−$' : '$') + Math.abs(n).toLocaleString('en-US'); }
@@ -380,6 +420,7 @@
   var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   function mesTxt(ym) { return MESES[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4); }
   function fechaTxt(iso) { return +iso.slice(8, 10) + ' ' + MESES[+iso.slice(5, 7) - 1] + ' ' + iso.slice(2, 4); }
+  function r50(v) { return Math.max(50, Math.round(v / 50) * 50); }
 
   function nombreCuenta(e) {
     var n = e.n || e.id;
@@ -388,6 +429,21 @@
   }
   function esCfd(e) { return !!e && e.mk === 'cfd'; }
   function nivel(v) { return v === 0 ? 'el saldo inicial' : (v > 0 ? '+' : '') + $m(v); }
+
+  /* ganancia máxima por día de la firma, en palabras */
+  function gmaxTxt(F) {
+    var g = F.gmax; if (!g) return '';
+    if (g.tipo === 'cierra') return 'Ganancia máxima por día: si un día ganas ' + $m(g.v) + ' o más, la cuenta se cierra y eliges cobrar ' + $m(g.pago || 0) + ' o pasar a Live.';
+    if (g.tipo === 'tope') return 'Ganancia máxima por día: ' + $m(g.v) + '. Lo que ganes de más ese día no cuenta.';
+    return 'Si un día ganas ' + $m(g.v) + ' o más, la cuenta pasa a Live.';
+  }
+  /* aviso debajo de un objetivo cuando un solo trade llega a la ganancia máxima por día */
+  function gmaxAviso(F, TP) {
+    var g = F.gmax; if (!g || !(TP >= g.v - 1e-9)) return '';
+    if (g.tipo === 'cierra') return 'Ojo: un día de ' + $m(g.v) + ' o más cierra esta cuenta (te pagan ' + $m(g.pago || 0) + ' o pasas a Live). En el mercado real (B) se simula así: la cuenta termina con ese pago. La matemática (A) no lo tiene en cuenta.';
+    if (g.tipo === 'tope') return 'Ojo: esta cuenta no deja ganar más de ' + $m(g.v) + ' en un día; lo de más se descuenta. En el mercado real (B) el día se recorta a ' + $m(g.v) + '; la matemática (A) no lo tiene en cuenta.';
+    return 'Ojo: un día de ' + $m(g.v) + ' o más pasa esta cuenta a Live (lo que pasa después no se simula).';
+  }
 
   /* reglas de la fondeada en palabras simples: { pierde: [...], retiro: [...] } (solo las que aplican) */
   function reglasSimples(F) {
@@ -401,10 +457,11 @@
     if (F.dllRaw) pierde.push('Límite de pérdida diaria: ' + $m(F.dllRaw) +
       (F.dll2 ? (F.dll2[1] >= INF / 10 ? ' (desaparece cuando vas más de +' + $m(F.dll2[0]) + ')' : ' (pasa a ' + $m(F.dll2[1]) + ' cuando vas más de +' + $m(F.dll2[0]) + ')') : '') +
       '. Por seguridad el simulador nunca pone un stop de más de ' + $m(F.dll) + ' (el ' + Math.round(F.dllf * 100) + '%).');
-    if (F.rr < INF / 10) pierde.push('El stop no puede ser más de ' + F.rr + ' veces el objetivo.');
+    if (F.rr < INF / 10) pierde.push('El stop no puede ser más de ' + F.rr + ' veces el objetivo (regla ' + F.rr + ':1).');
     if (F.fcap < INF / 10) pierde.push('Pérdida máxima por trade: ' + $m(F.fcap) + '.');
+    if (F.gmax) pierde.push(gmaxTxt(F));
 
-    if (F.B) ret.push('Colchón: después de retirar, el saldo tiene que quedar sobre +' + $m(F.B) + ' (solo puedes sacar lo que pase de ahí).');
+    if (F.B) ret.push('Saldo mínimo: después de retirar, el saldo tiene que quedar sobre +' + $m(F.B) + ' (solo puedes sacar lo que pase de ahí).');
     if (F.minprofit > 0 && F.minprofit < INF / 10 && F.minprofit !== F.B) ret.push('Tienes que ir al menos +' + $m(F.minprofit) + ' para pedir un retiro.');
     if (F.cmin[0] > 1) ret.push('Tienes que ganar al menos ' + $m(F.cmin[0]) + ' desde el último retiro.');
     ret.push(F.n ? 'Días mínimos: ' + F.n + ' días ganando al menos ' + $m(F.q) + ' cada uno, antes de cada retiro.' : 'No pide días mínimos: pides el retiro apenas tengas el dinero.');
@@ -428,8 +485,27 @@
     dia(F, P, s, function (F2, P2, s2, TP, SL, room, floor, build) { out = { TP: TP, SL: SL, room: room, build: build }; }, {});
     return out || { TP: 0, SL: 0, room: F.D, build: false };
   }
-  // stop de un día chico (al arrancar la cuenta; luego se recorta al margen que quede)
+  /* el trade siguiente si GANAS el primero (con el mismo motor: drawdown, congelamiento y retiro incluidos).
+     Sirve para decir el stop real de los días chicos después del día grande. */
+  function segundoTrade(F, P) {
+    var s = nuevaCuenta({}), out = null;
+    if (P.sinGrande) s.bigdone = true;
+    dia(F, P, s, tradeMate, { rnd: function () { return 0; } });
+    if (!s.alive) return null;
+    var capt = function (F2, P2, s2, TP, SL, room, floor, build) { out = { TP: TP, SL: SL, room: room, build: build }; };
+    for (var j = 0; j < 40 && !out && !s.done; j++) dia(F, P, s, capt, {});
+    return out;
+  }
+  // stop de un día chico al arrancar la cuenta (luego se recorta o crece con el margen que quede)
   function slChico(F, P) { return Math.max(Math.min(P.sig, F.D, dllAl(F, 0), F.rr * P.tpq, F.fcap), 1e-6); }
+  // el stop real de los días chicos: después del día grande (si lo hay) o al arrancar
+  function chicoReal(F, P) {
+    if (P.emb) {
+      if (!P.sinGrande) { var t2 = segundoTrade(F, P); if (t2 && !t2.build) return { TP: t2.TP, SL: t2.SL, room: t2.room, despues: true }; }
+      var t = primerTrade(F, P, true); return { TP: t.TP, SL: t.SL, room: t.room, despues: false };
+    }
+    return { TP: P.tpq, SL: slChico(F, P), room: F.D, despues: false };
+  }
   function porQue(F, SL, TP, room) {
     if (F.dllRaw && Math.abs(SL - dllAl(F, 0)) < 0.5) return 'por el límite diario de ' + $m(F.dllRaw) + ' (se usa máximo el ' + Math.round(F.dllf * 100) + '%)';
     if (Math.abs(SL - room) < 0.5) return 'porque es todo lo que hay hasta el límite de pérdida de la cuenta';
@@ -438,26 +514,52 @@
     return 'por las reglas de la cuenta';
   }
   function retiroDe(pol, F) { return Math.max(Math.min(pol.A, F.cap[0]), F.minpay); }
+  function riesgo(SL, TP) { var k = SL / Math.max(TP, 1); return k >= 10 ? ' Ojo: eso es arriesgar unas ' + Math.round(k) + ' veces lo que buscas cada día: un solo día perdido borra muchos días ganados.' : ''; }
+
+  /* stop de los días chicos en palabras (lo que de verdad simula el motor) */
+  function txtStopChico(F, P) {
+    var r = chicoReal(F, P);
+    if (P.sig >= INF / 10 && r.SL >= r.room - 0.5) {
+      return 'stop = todo lo que te quede hasta el límite de pérdida (' + (r.despues ? 'unos <b>' + $m(r.SL) + '</b> después de ganar el día grande, y sube con cada día ganado'
+        : 'al empezar <b>' + $m(r.SL) + '</b>') + ')';
+    }
+    return 'stop de <b>' + $m(r.SL) + '</b>' + (r.SL < P.sig - 0.5 ? ' (' + porQue(F, r.SL, r.TP, r.room) + ')' : '') + (r.despues ? ' después del día grande' : '');
+  }
+  function avisoChico(F, P) { var r = chicoReal(F, P); return riesgo(r.SL, r.TP); }
+
+  /* cuándo se puede pedir el primer retiro con este plan */
+  function primerRetiro(F, P) {
+    var cap0 = F.cap[0], mX = P.montoX ? Math.max(Math.min(P.montoX, cap0), F.minpay) : 0;
+    var Ae = P.emb ? (mX || F.minpay) : Math.max(Math.min(P.A, cap0), F.minpay);
+    var X = Math.max(F.B + Ae, F.pct ? Ae / F.pct : 0, F.new2x ? Ae / 2 : 0, F.cmin[0], F.minprofit > 0 && F.minprofit < INF / 10 ? F.minprofit : 0, 1);
+    var amt = Math.min(cap0, F.pct ? F.pct * X : INF, X - F.B, F.new2x ? 2 * X : INF, F.ttot);
+    var saca = mX ? Math.min(amt, mX) : amt;
+    var txt = 'Primer retiro posible cuando vas <b>+' + $m(X) + '</b> sobre el saldo inicial' +
+      (F.n ? ' y llevas ' + F.n + ' días ganando al menos ' + $m(F.q) : '') +
+      (F.cons ? ' (y tu mejor día no pasa del ' + Math.round(F.cons[0] * 100) + '% de lo ganado' + (P.emb && !P.sinGrande && P.big > 0 ? ': con un día grande de ' + $m(P.big) + ' necesitas ir +' + $m(P.big / F.cons[0]) : '') + ')' : '') +
+      ': ahí sacas ' + $m(saca) + (P.montoX || saca >= INF / 10 ? '' : ' o más si ya vas más arriba') + ' (te quedan ' + $m(saca * F.neto) + ').';
+    return { X: X, saca: saca, txt: txt };
+  }
 
   /* el plan del ranking en UNA frase con números concretos (HTML) */
   function rkFrase(pol, F) {
-    var P = polDeRanking(pol, F), t = primerTrade(F, P), sc = slChico(F, P);
-    var stopTxt = function (sl, todo) {
-      return '<b>' + $m(sl) + '</b>' + (todo ? ' (todo lo que hay hasta el límite de pérdida' + (F.dllRaw && Math.abs(sl - dllAl(F, 0)) < 0.5 ? ', recortado por el límite diario' : '') + ')' : '');
+    var P = polDeRanking(pol, F), t = primerTrade(F, P);
+    var stopTxt = function (sl, TP, room, todo) {
+      return '<b>' + $m(sl) + '</b>' + (todo || sl < (P.emb ? P.bigSL : P.slb) - 0.5 ? ' (' + porQue(F, sl, TP, room) + ')' : '');
     };
     if (P.emb) {
-      return 'Primer trade (día grande): buscas <b>+' + $m(t.TP) + '</b> con stop de ' + stopTxt(t.SL, true) + '. Si lo ganas, ' +
+      return 'Primer trade (día grande): buscas <b>+' + $m(t.TP) + '</b> con stop de ' + stopTxt(t.SL, t.TP, t.room, true) + '. Si lo ganas, ' +
         (F.n ? 'haces los ' + F.n + ' días mínimos buscando ' + $m(P.tpq) + ' por día' : 'los días que falten buscas ' + $m(P.tpq) + ' por día') +
-        ' con stop de ' + $m(sc) + ' y retiras el máximo apenas puedas.';
+        ' con ' + txtStopChico(F, P) + ' y retiras el máximo apenas puedas.' + avisoChico(F, P);
     }
     var A = retiroDe(P, F);
-    var colchon = F.B && Math.abs(t.TP - (A + F.B)) < 0.5 ? ' = ' + $m(A) + ' + colchón de ' + $m(F.B)
+    var colchon = F.B && Math.abs(t.TP - (A + F.B)) < 0.5 ? ' = ' + $m(A) + ' + el saldo mínimo de ' + $m(F.B)
       : (F.new2x && Math.abs(t.TP - A / 2) < 0.5 ? ', la mitad, porque la cuenta deja retirar el doble de lo ganado' : '');
     return 'Cada día buscas lo que te falta para poder retirar <b>' + $m(A) + '</b>' +
       (P.K < INF / 10 ? ', pero nunca más de <b>' + $m(P.K) + '</b> por trade' : '') +
-      ' (primer trade: <b>+' + $m(t.TP) + '</b>' + colchon + '), con stop de ' + stopTxt(t.SL, P.slb >= INF / 10) + '. ' +
-      (F.n ? 'Después haces los ' + F.n + ' días mínimos de ' + $m(P.tpq) + ' con stop de ' + $m(sc) + '. ' : '') +
-      'Cuando puedes, retiras el máximo.';
+      ' (primer trade: <b>+' + $m(t.TP) + '</b>' + colchon + '), con stop de ' + stopTxt(t.SL, t.TP, t.room, P.slb >= INF / 10) + '. ' +
+      (F.n ? 'Después haces los ' + F.n + ' días mínimos de ' + $m(P.tpq) + ' con ' + txtStopChico(F, P) + '. ' : '') +
+      'Cuando puedes, retiras el máximo.' + (F.n ? avisoChico(F, P) : '');
   }
 
   function costoCuenta(e) {
@@ -471,7 +573,8 @@
     var rec = 10 * P * r.media;
     var pag = c ? 10 * c.porEval + 10 * P * c.activ : null;
     return { pasan: 10 * P, pag: pag, rec: rec, gan: pag === null ? null : rec - pag, x: pag ? rec / pag : null,
-      cobran: 10 * P * r.p_retiro, quem: 10 - 10 * P * r.p_retiro };
+      cobran: 10 * P * r.p_retiro, quem: 10 - 10 * P * r.p_retiro,
+      noPasan: 10 - 10 * P, quemF: 10 * P * (1 - r.p_retiro) };
   }
 
   /* barra: rango para objetivos grandes (día grande) */
@@ -480,11 +583,17 @@
     return Math.ceil(Math.min(Math.max(mx, (base || 0) + 100), Math.max(4 * F.D + (F.B || 0) + 4000, (base || 0) + 100)) / 100) * 100;
   }
 
+  /* lotes de CFD para que el stop del trade quede en ~100 puntos (US100: $1 por punto por lote) */
+  function lotesPara(sl) { return Math.max(0.01, Math.round(sl / 100 * 100) / 100); }
+  function lotesDePlan(F, P) {
+    var big = primerTrade(F, P), ch = chicoReal(F, P);
+    return { g: lotesPara(big.SL), c: lotesPara(ch.SL) };
+  }
+
   /* variantes del plan del ranking para buscar el "balanceado":
      embudo -> distintos días grandes; si no -> cuánto retiras cada vez (A) × objetivo máximo por trade (K, null = sin tope) */
   function variantesRk(F, b) {
     var sc = (F.raw.tam || 50000) / 50000, out = [];
-    var r50 = function (v) { return Math.max(50, Math.round(v / 50) * 50); };
     if (b.pol.embudo) {
       var b0 = b.pol.big || 0, vis = {};
       [0.25, 0.4, 0.55, 0.7, 0.85, 1, 1.3, 1.6].forEach(function (f) {
@@ -513,6 +622,10 @@
   function polVar(b, v) { var p = Object.assign({}, b.pol); if (p.embudo) p.big = v.v; else { p.A = v.A; p.K = v.v; } return p; }
   function esOriginal(b, v) { return b.pol.embudo ? v.v === b.pol.big : v.A === b.pol.A && v.v === (b.pol.K === undefined ? null : b.pol.K); }
 
+  // localStorage (todo con el prefijo rks:)
+  function lsGet(k) { try { var v = window.localStorage && localStorage.getItem('rks:' + k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+  function lsSet(k, v) { try { if (window.localStorage) { if (v === null) localStorage.removeItem('rks:' + k); else localStorage.setItem('rks:' + k, JSON.stringify(v)); } } catch (e) { /* sin espacio o bloqueado */ } }
+
   window.rkSimulador = function (container, datos, opts) {
     if (!container || !datos) return;
     var uid = 'rks' + Math.random().toString(36).slice(2, 7);
@@ -524,17 +637,22 @@
     var porId = {}; cuentas.forEach(function (e) { porId[e.id] = e; });
     var hayCfd = cuentas.some(esCfd);
     var dias = decodeMercado(datos.mercado);
+    var hayVentas = !!(dias.length && dias[0].v);
     var Fcache = {};
     function getF(fid) { return Fcache[fid] || (Fcache[fid] = prepF(datos.fondeadas[fid], dllf)); }
     // la que usa Andrés: Lucid Flex 50K SIN límite diario (su día grande lleva stop de $2,000)
     var pedida = opts && opts.cuenta && porId[opts.cuenta] ? opts.cuenta : null;   // cuenta pedida desde el ranking (botón Simular)
-    var def = pedida || ['LF_off40_50', 'LF_off50_50', 'LF_on40_50'].filter(function (k) { return porId[k]; })[0] || cuentas[0].id;
+    var ultimaGuardada = lsGet('cuenta');
+    var def = pedida || (ultimaGuardada && porId[ultimaGuardada] ? ultimaGuardada : null) ||
+      ['LF_off40_50', 'LF_off50_50', 'LF_on40_50'].filter(function (k) { return porId[k]; })[0] || cuentas[0].id;
     var id = function (x) { return uid + '-' + x; };
     var campo = function (x, lbl, val, step, extra) {
       return '<div class="rks-f" id="' + id('f' + x) + '"><label for="' + id(x) + '" id="' + id(x + 'l') + '">' + lbl + '</label>' +
         '<input type="number" inputmode="decimal" min="1" step="' + step + '" id="' + id(x) + '" value="' + val + '">' + (extra || '') +
-        '<div class="capl" id="' + id(x + 'c') + '"></div></div>';
+        '<span class="pts" id="' + id(x + 'p') + '"></span><div class="capl" id="' + id(x + 'c') + '"></div></div>';
     };
+    var chk = function (x, lbl) { return '<label class="rks-chk" for="' + id(x) + '"><input type="checkbox" id="' + id(x) + '">' + lbl + '</label>'; };
+    var inf = function (t) { return ' <details class="rks-inf"><summary aria-label="Qué significa">ⓘ</summary><div>' + t + '</div></details>'; };
 
     container.innerHTML =
       '<div class="rks">' +
@@ -558,6 +676,7 @@
       '<div class="rks-panel" id="' + id('pRk') + '">' +
       '<div class="frase" id="' + id('balTxt') + '" hidden></div>' +
       '<div class="frase" id="' + id('rkTxt') + '"></div>' +
+      '<div class="rks-ok" id="' + id('rkPr1') + '"></div>' +
       '<div class="barra" id="' + id('aBox') + '"><div class="tit"><span>Cuánto retiras cada vez</span></div>' +
       '<div class="seg" role="radiogroup" aria-label="Cuánto retiras cada vez" id="' + id('aSeg') + '"></div>' +
       '<div class="hint">Menos = retiras más seguido, pero cada retiro es más chico.</div></div>' +
@@ -569,21 +688,37 @@
       '</div>' +
       // b) mi propio plan
       '<div class="rks-panel" id="' + id('pYo') + '" hidden>' +
-      '<div class="step"><h4><span class="num">1</span><span>Primer trade (día grande)</span></h4>' +
-      '<label class="sw" for="' + id('gr') + '"><input type="checkbox" role="switch" id="' + id('gr') + '" checked><span class="tr"></span><span id="' + id('grt') + '"></span></label>' +
-      '<div class="g1" id="' + id('g1') + '"><div class="rks-row">' +
-      campo('tpg', 'Objetivo ($)', 3400, 50, '<input type="range" id="' + id('rgg') + '" min="100" max="5000" step="50" value="3400" aria-label="Objetivo del primer trade">') +
-      campo('slg', 'Stop ($)', 2000, 50) +
-      '</div></div></div>' +
-      '<div class="step"><h4><span class="num">2</span><span id="' + id('t2') + '">Los demás días</span></h4><div class="rks-row">' +
-      campo('tpc', 'Objetivo por día ($)', 150, 10) + campo('slc', 'Stop por día ($)', 450, 10) +
-      '</div><div class="capl" id="' + id('cons2') + '"></div></div>' +
-      '<div class="step"><h4><span class="num">3</span><span>Retiro</span></h4>' +
-      '<div class="seg" role="radiogroup" aria-label="Retiro">' +
-      '<button type="button" role="radio" aria-checked="true" class="on" data-ret="min">Saco lo mínimo apenas pueda</button>' +
-      '<button type="button" role="radio" aria-checked="false" data-ret="max">Saco el máximo apenas pueda</button>' +
-      '</div><div class="hint" id="' + id('retn') + '"></div></div>' +
+      '<div class="step"><h4><span class="num">1</span><span>Cómo subes la cuenta hasta poder retirar</span></h4>' +
+      '<div class="seg" role="radiogroup" aria-label="Tipo de plan">' +
+      '<button type="button" role="radio" data-tipo="grande">Un primer trade grande (día grande) y luego días chicos</button>' +
+      '<button type="button" role="radio" data-tipo="subir">Subir de a poco hasta poder retirar</button>' +
+      '<button type="button" role="radio" data-tipo="chicos">Solo días chicos (sin trade grande)</button>' +
       '</div>' +
+      '<div class="g1" id="' + id('g1') + '"><div class="rks-row">' +
+      campo('tpg', 'Objetivo del día grande ($)', 3400, 50, '<input type="range" id="' + id('rgg') + '" min="100" max="5000" step="50" value="3400" aria-label="Objetivo del primer trade">') +
+      campo('slg', 'Stop del día grande ($)', 2000, 50, chk('slgT', 'Todo lo que quede hasta el límite de pérdida')) +
+      '</div></div>' +
+      '<div class="g1" id="' + id('s1') + '" hidden><div class="rks-row">' +
+      campo('ua', 'Cuánto quiero retirar cada vez ($)', 1000, 50) +
+      campo('uk', 'Objetivo máximo por trade ($)', 1000, 50, chk('ukS', 'Sin tope: busco de una vez todo lo que falta')) +
+      campo('ub', 'Stop por trade ($)', 500, 50, chk('ubT', 'Todo lo que quede hasta el límite de pérdida')) +
+      '</div></div>' +
+      '<div class="rks-ok" id="' + id('t1h') + '"></div></div>' +
+      '<div class="step" id="' + id('st2') + '"><h4><span class="num">2</span><span id="' + id('t2') + '">Los demás días</span></h4><div class="rks-row">' +
+      campo('tpc', 'Objetivo por día ($)', 150, 10) + campo('slc', 'Stop por día ($)', 450, 10, chk('slcT', 'Todo lo que quede hasta el límite de pérdida')) +
+      '</div><div class="rks-ok" id="' + id('slcr') + '"></div><div class="capl" id="' + id('cons2') + '"></div></div>' +
+      '<div class="step"><h4><span class="num" id="' + id('n3') + '">3</span><span>Retiro</span></h4>' +
+      '<div class="seg" role="radiogroup" aria-label="Retiro">' +
+      '<button type="button" role="radio" aria-checked="false" data-ret="min">Saco lo mínimo apenas pueda</button>' +
+      '<button type="button" role="radio" aria-checked="true" class="on" data-ret="max">Saco el máximo apenas pueda</button>' +
+      '<button type="button" role="radio" aria-checked="false" data-ret="monto">Saco un monto fijo</button>' +
+      '</div><div class="rks-row" id="' + id('monBox') + '" style="margin-top:10px" hidden>' + campo('mon', 'Monto de cada retiro ($)', 1000, 50) + '</div>' +
+      '<div class="hint" id="' + id('retn') + '"></div><div class="rks-ok" id="' + id('pr1') + '"></div></div>' +
+      '<div class="rks-aviso" id="' + id('cero') + '" hidden></div>' +
+      '<button type="button" class="btn2 sm" id="' + id('copRk') + '" style="margin-top:10px">Volver a poner el plan del ranking de esta cuenta</button>' +
+      '</div>' +
+      '<div class="rks-tam" id="' + id('tamLink') + '"><span id="' + id('tamTxt') + '"></span><button type="button" class="btn2 sm" id="' + id('irTam') + '">Cambiar contratos</button></div>' +
+      '<div class="rks-res" id="' + id('res') + '" aria-live="polite">Calculando…</div>' +
       '<div class="tiempo" id="' + id('tiempo') + '"></div></div>' +
 
       // ---- resultados
@@ -592,23 +727,33 @@
       '<div class="seg" role="radiogroup" aria-label="Periodo">' +
       '<button type="button" role="radio" data-per="3" aria-checked="true" class="on">Últimos 3 años</button>' +
       '<button type="button" role="radio" data-per="1" aria-checked="false">Último año</button></div>' +
-      '<fieldset><legend>Tamaño de la posición</legend>' +
+      '<div class="seg" role="radiogroup" aria-label="Dirección del trade" style="margin-top:8px">' +
+      '<button type="button" role="radio" data-dir="c" aria-checked="true" class="on">Compras</button>' +
+      '<button type="button" role="radio" data-dir="v" aria-checked="false"' + (hayVentas ? '' : ' disabled') + '>Ventas</button>' +
+      '<button type="button" role="radio" data-dir="a" aria-checked="false"' + (hayVentas ? '' : ' disabled') + '>Al azar (moneda)</button></div>' +
+      '<div class="hint">Ojo: de 2023 a 2026 el Nasdaq subió mucho, así que las compras salen mejor que la matemática. Prueba “Ventas” o “Al azar” para ver el otro lado.</div>' +
+      '<fieldset id="' + id('tamFs') + '"><legend>Tamaño de la posición</legend>' +
       '<div class="hint" style="margin:0 0 8px">La matemática (A) es en dólares: esto solo cambia el mercado real (cuántos puntos son tu objetivo y tu stop).</div>' +
       '<div class="rks-row">' +
       '<div class="rks-f" id="' + id('fcg') + '"><label for="' + id('cg') + '" id="' + id('cgl') + '">Contratos MNQ</label><input type="number" inputmode="numeric" min="1" step="1" id="' + id('cg') + '" value="10"><span class="pts" id="' + id('cgp') + '"></span></div>' +
       '<div class="rks-f" id="' + id('fcc') + '"><label for="' + id('cc') + '" id="' + id('ccl') + '">Contratos MNQ</label><input type="number" inputmode="numeric" min="1" step="1" id="' + id('cc') + '" value="5"><span class="pts" id="' + id('ccp') + '"></span></div>' +
       '<div class="rks-f"><label for="' + id('nf') + '">Fondeadas nuevas por mes</label><input type="number" inputmode="numeric" min="1" step="1" id="' + id('nf') + '" value="3"><span class="pts" id="' + id('nfeq') + '"></span></div>' +
-      '</div><div class="hint" id="' + id('uni') + '"></div></fieldset>' +
+      '</div><div class="hint" id="' + id('uni') + '"></div>' +
+      '<button type="button" class="btn2 sm" id="' + id('lotAuto') + '" style="margin-top:8px" hidden>Volver a los lotes automáticos (~100 puntos de stop)</button></fieldset>' +
       '<div id="' + id('B') + '"></div></div>' +
       '</div>';
 
     var el = function (x) { return document.getElementById(id(x)); };
     var sel = el('cta'), q = el('q');
-    var retiro = 'min', periodo = 3;
+    var retiro = 'max', periodo = 3, tipo = 'grande', dir = 'c';
+    var oculto = { Aemb: null, Kemb: null };   // A y K del plan del ranking de día grande (no se muestran, pero el motor los usa)
     var modo = 'yo';                // 'rk' = plan del ranking · 'bal' = plan balanceado · 'yo' = mi propio plan
     var modoRk = false;             // = modo !== 'yo' (rk y bal usan el plan del ranking con los ajustes de abajo)
     var ajusteRk = null;            // objetivo de la barra sobre el plan del ranking (null = el del plan)
     var ajusteA = null;             // cuánto retiras cada vez (null = el del plan)
+    var editado = null;             // id de la cuenta para la que el usuario cambió "mi propio plan" (si no, se llena solo)
+    var lotesManual = false;        // CFD: el usuario escribió los lotes (si no, salen del plan activo: ~100 puntos de stop)
+    var cuentaActual = null;
     function ponerModo(m) { modo = m; modoRk = m !== 'yo'; }
 
     function llenar(filtro) {
@@ -628,39 +773,83 @@
       if (!hay && html) sel.selectedIndex = 0;
     }
 
+    /* "mi propio plan" tal como está en los campos */
+    function camposPlan() {
+      var g = function (x, d) { var v = parseFloat(el(x).value); return isFinite(v) && v > 0 ? v : d; };
+      return { tipo: tipo, tpGrande: g('tpg', 3400), slGrande: g('slg', 2000), slGrandeTodo: el('slgT').checked,
+        A: g('ua', 1000), K: g('uk', 1000), Ksin: el('ukS').checked, slb: g('ub', 500), slbTodo: el('ubT').checked,
+        tpChico: g('tpc', 150), slChico: g('slc', 450), slChicoTodo: el('slcT').checked,
+        retiro: retiro, monto: g('mon', 1000), Aemb: oculto.Aemb, Kemb: oculto.Kemb };
+    }
+    function ponerCampos(o) {
+      tipo = o.tipo === 'subir' || o.tipo === 'chicos' ? o.tipo : 'grande';
+      var sv = function (x, v) { if (v !== null && v !== undefined && isFinite(v)) el(x).value = v; };
+      sv('tpg', o.tpGrande); sv('slg', o.slGrande); sv('ua', o.A); sv('uk', o.K); sv('ub', o.slb); sv('tpc', o.tpChico); sv('slc', o.slChico); sv('mon', o.monto);
+      el('slgT').checked = !!o.slGrandeTodo; el('ukS').checked = !!o.Ksin; el('ubT').checked = !!o.slbTodo; el('slcT').checked = !!o.slChicoTodo;
+      retiro = o.retiro === 'min' || o.retiro === 'monto' ? o.retiro : 'max';
+      oculto = { Aemb: o.Aemb || null, Kemb: o.Kemb || null };
+      marcar('[data-ret]', function (b) { return b.getAttribute('data-ret') === retiro; });
+    }
+    /* llena "mi propio plan" con un plan del ranking (formato motor.py): copiarlo da EXACTAMENTE el mismo resultado */
+    function llenarDesdePol(c, pol) {
+      var F = c.F, P = polDeRanking(pol, F), t = primerTrade(F, P), ch = chicoReal(F, P);
+      ponerCampos({ tipo: P.emb ? 'grande' : 'subir', tpGrande: P.emb ? P.big : r50(t.TP), slGrande: Math.round(t.SL), slGrandeTodo: true,
+        A: P.A, K: P.K >= INF / 10 ? Math.round(t.TP) : P.K, Ksin: P.K >= INF / 10,
+        slb: P.slb >= INF / 10 ? Math.round(t.SL) : P.slb, slbTodo: P.slb >= INF / 10,
+        tpChico: P.tpq, slChico: P.sig >= INF / 10 ? Math.round(ch.SL) : P.sig, slChicoTodo: P.sig >= INF / 10,
+        retiro: 'max', monto: retiroDe(P, F), Aemb: P.emb ? P.A : null, Kemb: P.emb && P.K < INF / 10 ? P.K : null });
+    }
+    /* valores de arranque para una cuenta sin plan del ranking (salen de las reglas de la cuenta) */
+    function defaultsPlan(F) {
+      var tam = F.raw.tam || 50000, tpc = Math.max(F.q, Math.round(100 * tam / 50000 / 10) * 10);
+      var A = Math.max(F.minpay, Math.min(500 * tam / 50000, F.cap[0]));
+      return { tipo: 'grande', tpGrande: r50(Math.max(F.q, (F.B || 0) + 1.5 * F.D)), slGrande: Math.round(Math.min(F.D, F.dll, F.fcap)), slGrandeTodo: true,
+        A: A, K: r50(A), Ksin: false, slb: Math.round(Math.min(F.D, F.dll, F.fcap, F.rr * r50(A)) / 2), slbTodo: false,
+        tpChico: tpc, slChico: Math.round(Math.min(3 * tpc, F.D, F.dll, F.fcap, F.rr * tpc)), slChicoTodo: false,
+        retiro: 'max', monto: A, Aemb: null, Kemb: null };
+    }
+    /* al entrar a una cuenta: su plan guardado, o el del ranking, o valores de la cuenta */
+    function cargarPlan(c) {
+      var sv = lsGet('plan:' + c.e.id);
+      if (sv && sv.v === 1 && sv.p) { ponerCampos(sv.p); editado = c.e.id; return; }
+      editado = null;
+      if (c.b) llenarDesdePol(c, c.b.pol); else ponerCampos(defaultsPlan(c.F));
+    }
+    function guardarPlan() {
+      var c = actual(); if (!c) return;
+      editado = c.e.id;
+      lsSet('plan:' + c.e.id, { v: 1, p: camposPlan() });
+    }
+
     function leer() {
       var g = function (x) { var v = parseFloat(el(x).value); return isFinite(v) && v > 0 ? v : null; };
       var cfd = esCfd(porId[sel.value]);
       // CFD: lotes de US100 con decimales (paso 0.01); futuros: contratos MNQ enteros (como siempre)
       var lotes = function (v, d) { return Math.max(0.01, Math.round((v || d) * 100) / 100); };
-      return { grande: el('gr').checked, tpGrande: g('tpg') || 3400, slGrande: g('slg') || 2000,
+      return Object.assign(camposPlan(), {
         cGrande: cfd ? lotes(g('cg'), 1) : Math.max(1, Math.round(g('cg') || 10)),
-        tpChico: g('tpc') || 150, slChico: g('slc') || 450,
-        cChico: cfd ? lotes(g('cc'), 1) : Math.max(1, Math.round(g('cc') || 5)), retiro: retiro,
-        nf: Math.max(1, Math.round(g('nf') || 3)), ppu: cfd ? 1 : 2 };
+        cChico: cfd ? lotes(g('cc'), 1) : Math.max(1, Math.round(g('cc') || 5)),
+        nf: Math.max(1, Math.round(g('nf') || 3)), ppu: cfd ? 1 : 2, dir: dir });
     }
 
     /* tipo de contrato segun la cuenta: futuros = contratos MNQ ($2/punto), CFD = lotes de US100 ($1/punto por lote).
-       Al pasar de futuros a CFD (o al revés) se cambian los pasos y se ponen cantidades de arranque. */
+       Al pasar de futuros a CFD (o al revés) se cambian los pasos; los lotes de CFD salen del plan activo (refrescar). */
     var mkActual = 'fut', guardFut = null;
-    function lotesPara(sl) { return Math.max(0.01, Math.round(sl / 100 * 100) / 100); }    // stop de ~100 puntos
-    function ponerLotes(F) {
-      var gv = function (x, d) { var v = parseFloat(el(x).value); return isFinite(v) && v > 0 ? v : d; };
-      var slg = Math.min(gv('slg', 2000), F.D, F.dll, F.fcap), slc = Math.min(gv('slc', 450), F.dll, F.fcap, F.D);
-      el('cg').value = lotesPara(slg); el('cc').value = lotesPara(slc);
-    }
-    function tipoContrato(e, F) {
+    function tipoContrato(e) {
       var mk = esCfd(e) ? 'cfd' : 'fut';
-      if (mk === mkActual) { if (mk === 'cfd') ponerLotes(F); return; }    // otra CFD (otro tamaño): lotes de nuevo para ~100 puntos de stop
+      if (mk === mkActual) return;
       if (mk === 'cfd') {
         guardFut = { cg: el('cg').value, cc: el('cc').value };
         ['cg', 'cc'].forEach(function (x) { var i = el(x); i.step = '0.01'; i.min = '0.01'; i.setAttribute('inputmode', 'decimal'); });
-        ponerLotes(F);
       } else {
         ['cg', 'cc'].forEach(function (x) { var i = el(x); i.step = '1'; i.min = '1'; i.setAttribute('inputmode', 'numeric'); });
         el('cg').value = guardFut ? guardFut.cg : 10; el('cc').value = guardFut ? guardFut.cc : 5;
       }
       mkActual = mk;
+    }
+    function ponerLotes(c) {
+      var L = lotesDePlan(c.F, planActivo(c.e, c.F, leer()));
+      el('cg').value = L.g; el('cc').value = L.c;
     }
 
     function polRk(b) {                        // plan del ranking con los ajustes (barra y cuánto retiras)
@@ -691,27 +880,39 @@
     function mismaVar(a, b2) { return a.A === b2.A && a.v === b2.v; }
 
     /* ---- plan balanceado: rejilla de variantes del plan del ranking (2,000 simulaciones + mercado real de 36 meses) */
-    var rejCache = null;
+    var rejCache = null, cache10 = {};
     function statsPol(e, F, pol, u, N) {
       var P = polDeRanking(pol, F), r = runMath(F, P, N, 250, 7), d = dinero(e, r);
-      var L = arranques.slice(-36), mc = 0, np = 0, sb = 0;
-      L.forEach(function (i0) {
-        var m = runMercado(F, P, dias, i0, u.cGrande, u.cChico, false, u.ppu);
+      var cg = u.cGrande, cc = u.cChico;
+      if (u.ppu === 1 && !lotesManual) { var L = lotesDePlan(F, P); cg = L.g; cc = L.c; }   // CFD: cada opción con su stop de ~100 puntos
+      var Ls = arranques.slice(-36), mc = 0, np = 0, sb = 0;
+      Ls.forEach(function (i0) {
+        var m = runMercado(F, P, dias, i0, cg, cc, false, u.ppu, u.dir);
         if (m.npay) mc++;
         m.pagos.forEach(function (p) { np++; sb += p.bruto; });
       });
-      return { x: d.x, gan: d.gan, media: r.media, p: r.p_retiro, meses: mc, nm: L.length, tip: np ? sb / np : null };
+      return { x: d.x, gan: d.gan, media: r.media, p: r.p_retiro, meses: mc, nm: Ls.length, tip: np ? sb / np : null };
+    }
+    // lo mismo que la sección A (10,000 simulaciones), para que la frase del balanceado diga los mismos números
+    function x10(c, pol) {
+      var k = c.e.id + '|' + JSON.stringify(pol);
+      if (!cache10[k]) {
+        var r = runMath(c.F, polDeRanking(pol, c.F), 10000, 250, 7), d = dinero(c.e, r);
+        cache10[k] = { val: d.x === null ? r.media : d.x, txt: d.x === null ? $m(r.media) + ' por fondeada' : '$' + d.x.toFixed(2) };
+      }
+      return cache10[k];
     }
     function rejilla(c, u) {
-      var key = c.e.id + '|' + u.cGrande + '|' + u.cChico + '|' + u.ppu;
+      var key = c.e.id + '|' + (u.ppu === 1 && !lotesManual ? 'auto' : u.cGrande + '|' + u.cChico) + '|' + u.ppu + '|' + u.dir;
       if (rejCache && rejCache.key === key) return rejCache;
       var filas = variantesRk(c.F, c.b).map(function (v) { var s = statsPol(c.e, c.F, polVar(c.b, v), u, 2000); s.v = v; return s; });
       var val = function (f) { return f.x === null ? f.media : f.x; };
       var mx = 0, mp = 0, mm = 0;
       filas.forEach(function (f) { mx = Math.max(mx, val(f)); mp = Math.max(mp, f.p); mm = Math.max(mm, f.meses); });
-      var orig = 0, bal = -1, seg = 0, best = -1;
+      var orig = 0, bal = -1, seg = 0, best = -1, imax = 0;
       filas.forEach(function (f, i) {
         if (esOriginal(c.b, f.v)) orig = i;
+        if (val(f) > val(filas[imax])) imax = i;
         // el dinero pesa doble (al cuadrado): así no escoge el extremo "más seguido" que gana mucho menos
         f.score = Math.pow(mx > 0 ? val(f) / mx : 0, 2) * (mp > 0 ? f.p / mp : 0) * (mm > 0 ? f.meses / mm : 0);
         var ok = f.gan === null ? f.media > 0 : f.gan > 0;
@@ -719,7 +920,7 @@
         if (f.meses > filas[seg].meses || (f.meses === filas[seg].meses && val(f) > val(filas[seg]))) seg = i;
       });
       if (bal < 0) bal = orig;                 // nada gana: se queda el plan del ranking
-      rejCache = { key: key, filas: filas, orig: orig, bal: bal, seg: seg, val: val };
+      rejCache = { key: key, filas: filas, orig: orig, bal: bal, seg: seg, imax: imax, val: val };
       return rejCache;
     }
     function aplicarBalanceado(c) {
@@ -731,34 +932,43 @@
       var cur = null;
       R.filas.forEach(function (f) { if (mismaVar(f.v, va)) cur = f; });
       if (!cur) { cur = statsPol(c.e, F, polRk(c.b), u, 2000); cur.v = va; }
-      var o = R.filas[R.orig], xs = function (f) { return f.x === null ? $m(f.media) + ' por fondeada' : '$' + f.x.toFixed(2); };
+      var o = R.filas[R.orig];
       var queTxt = emb ? 'Buscas un día grande de <b>+' + $m(cur.v.v) + '</b>'
-        : (cur.v.v === null ? 'Buscas de una vez todo lo que te falta' : 'Buscas hasta <b>' + $m(cur.v.v) + '</b> por trade') + ' y retiras <b>' + $m(retiroDe({ A: cur.v.A }, F)) + '</b> cada vez';
+        : (cur.v.v === null ? 'Buscas de una vez todo lo que te falta' : 'Buscas hasta <b>' + $m(cur.v.v) + '</b> por trade') + ' y retiras al menos <b>' + $m(retiroDe({ A: cur.v.A }, F)) + '</b> cada vez (el máximo que deje la cuenta)';
       var t;
       if (mismaVar(cur.v, o.v)) t = 'Para esta cuenta el plan del ranking ya es el más balanceado: ' + queTxt.charAt(0).toLowerCase() + queTxt.slice(1) + ' y cobras en ' + cur.meses + ' de ' + cur.nm + ' meses.';
-      else t = queTxt + ': ' + (R.val(cur) < R.val(o) - 1e-9 ? 'ganas menos por cada $1 (' + xs(cur) + ' en vez de ' + xs(o) + ')' : 'por cada $1 recibes ' + xs(cur) + ' (el del ranking: ' + xs(o) + ')') +
-        (cur.meses > o.meses ? ', pero cobras en <b>' + cur.meses + ' de ' + cur.nm + ' meses</b> en vez de ' + o.meses + '.' : ' y cobras en ' + cur.meses + ' de ' + cur.nm + ' meses (el del ranking: ' + o.meses + ').') +
-        (cur.tip !== null ? ' Retiro típico: ' + $m(cur.tip) + '.' : '');
+      else {
+        var xc = x10(c, polRk(c.b)), xo = x10(c, c.b.pol);
+        var menos = xc.val < xo.val - 0.005, mas = xc.val > xo.val + 0.005;
+        t = queTxt + ': ' + (menos ? 'ganas menos por cada $1 (' + xc.txt + ' en vez de ' + xo.txt + ' del plan del ranking)'
+          : (mas ? 'ganas más por cada $1 (' + xc.txt + ' en vez de ' + xo.txt + ' del plan del ranking)' : 'ganas lo mismo por cada $1 que el plan del ranking (' + xc.txt + ')'));
+        if (cur.meses > o.meses) t += (menos ? ', pero' : ' y además') + ' cobras en <b>' + cur.meses + ' de ' + cur.nm + ' meses</b> en vez de ' + o.meses + '.';
+        else if (cur.meses < o.meses) t += (menos ? ' y' : ', pero') + ' cobras en ' + cur.meses + ' de ' + cur.nm + ' meses en vez de ' + o.meses + '.';
+        else t += ' y cobras en los mismos meses (' + cur.meses + ' de ' + cur.nm + ').';
+      }
       el('balTxt').innerHTML = t;
-      // tabla compacta: las variantes que no son peores en las dos cosas (dinero y meses), más las 3 marcadas
+      // tabla compacta: las variantes que no son peores en las dos cosas (dinero y meses), más las marcadas
       var vis = R.filas.map(function (f, i) {
         var dom = R.filas.some(function (g) { return R.val(g) >= R.val(f) && g.meses >= f.meses && (R.val(g) > R.val(f) || g.meses > f.meses); });
-        return { f: f, i: i, ver: !dom || i === R.orig || i === R.bal || i === R.seg || f === cur };
+        return { f: f, i: i, ver: !dom || i === R.orig || i === R.bal || i === R.seg || i === R.imax || f === cur };
       }).filter(function (z) { return z.ver; }).sort(function (a, b2) { return R.val(b2.f) - R.val(a.f); });
       var tag = function (i) {
-        return (i === R.orig ? ' <span class="tag ok">más dinero</span>' : '') + (i === R.bal ? ' <span class="tag am">balanceado</span>' : '') + (i === R.seg ? ' <span class="tag v">más seguido</span>' : '');
+        return (i === R.imax ? ' <span class="tag ok">más dinero</span>' : '') + (i === R.orig ? ' <span class="tag">plan del ranking</span>' : '') +
+          (i === R.bal ? ' <span class="tag am">balanceado</span>' : '') + (i === R.seg ? ' <span class="tag v">más seguido</span>' : '');
       };
-      var h = '<h4>Opciones (toca una fila para usarla)</h4><div class="table-wrap"><table><tr>' +
-        (emb ? '<th>Día grande</th>' : '<th>Retiras cada vez</th><th>Objetivo máx. por trade</th>') +
-        '<th class="n">Por cada $1</th><th class="n">Cobran (de 10)</th><th class="n">Meses con retiro (de ' + cur.nm + ')</th><th class="n">Retiro típico</th></tr>';
+      var h = '<h4>Opciones (toca una fila para usarla)</h4><div class="table-wrap"><table class="rks-media"><tr>' +
+        (emb ? '<th>Día grande</th>' : '<th>Retiras cada vez (al menos)</th><th>Objetivo máx. por trade</th>') +
+        '<th class="n">Por cada $1</th><th class="n">Meses con retiro (de ' + cur.nm + ')</th><th class="n">Cobran (de 10)</th><th class="n">Retiro promedio (B)</th></tr>';
       vis.forEach(function (z) {
         var f = z.f;
         h += '<tr data-v="' + z.i + '" tabindex="0"' + (mismaVar(f.v, va) ? ' class="tu"' : '') + '>' +
           (emb ? '<td>+' + $m(f.v.v) + tag(z.i) + '</td>' : '<td>' + $m(retiroDe({ A: f.v.A }, F)) + tag(z.i) + '</td><td>' + (f.v.v === null ? 'sin tope' : $m(f.v.v)) + '</td>') +
-          '<td class="n">' + (f.x === null ? '—' : '$' + f.x.toFixed(2)) + '</td><td class="n">' + f1(10 * f.p) + '</td><td class="n">' + f.meses + '</td><td class="n">' + $m(f.tip) + '</td></tr>';
+          '<td class="n">' + (f.x === null ? $m(f.media) : '$' + f.x.toFixed(2)) + '</td><td class="n">' + f.meses + '</td><td class="n">' + f1(10 * f.p) + '</td><td class="n">' + $m(f.tip) + '</td></tr>';
       });
-      h += '</table></div><div class="hint">“Meses con retiro”: de los últimos ' + cur.nm + ' meses del Nasdaq real, en cuántos la fondeada que arrancó ese mes llegó a cobrar (con los contratos de la sección B). ' +
-        'Rápido: 2,000 simulaciones por opción, por eso puede diferir un poco de la sección A. El “balanceado” es el que mejor junta las tres cosas: dinero por cada $1, cuántas cobran y meses con retiro (y que deje ganancia).</div>';
+      h += '</table></div><div class="hint">“Meses con retiro”: de los últimos ' + cur.nm + ' meses del Nasdaq real, en cuántos la fondeada que arrancó ese mes llegó a cobrar (' +
+        (u.ppu === 1 && !lotesManual ? 'cada opción con lotes para ~100 puntos de stop' : 'con los contratos de la sección B') + ', ' + (u.dir === 'c' ? 'comprando' : (u.dir === 'v' ? 'vendiendo' : 'compra o venta al azar')) + '). ' +
+        'La tabla es rápida: 2,000 simulaciones por opción. La frase de arriba y la sección A usan 10,000, por eso puede haber unos centavos de diferencia (eso es empate). ' +
+        'El “balanceado” es el que mejor junta las tres cosas: dinero por cada $1, cuántas cobran y meses con retiro (y que deje ganancia).</div>';
       el('balBox').innerHTML = h;
       el('balBox')._R = R;
     }
@@ -794,35 +1004,24 @@
       g.max = rangoBarra(F, v); g.value = v;
     }
 
-    /* llena "mi propio plan" con el plan del ranking (para arrancar desde ahí) */
-    function llenarDesdeRanking(c) {
-      var F = c.F, b = c.b; if (!b) return;
-      var P = polDeRanking(b.pol, F);
-      var slMax = Math.min(F.D, F.dll, F.fcap);
-      if (P.emb) {
-        el('gr').checked = true; el('tpg').value = P.big; el('slg').value = Math.round(slMax);
-        el('tpc').value = P.tpq; el('slc').value = Math.round(P.sig >= INF / 10 ? slMax : Math.min(P.sig, slMax));
-      } else {
-        el('gr').checked = false; el('tpc').value = P.tpq; el('slc').value = Math.round(P.sig >= INF / 10 ? slMax : Math.min(P.sig, slMax));
-      }
-      if (esCfd(c.e)) ponerLotes(F);           // CFD: lotes para que el stop del plan quede en ~100 puntos
-      retiro = 'max';
-      marcar('[data-ret]', function (o) { return o.getAttribute('data-ret') === 'max'; });
-    }
-
     /* textos y avisos del plan (rápido: se llama en cada cambio, antes del cálculo) */
     function refrescar() {
       var c = actual(); if (!c) return;
-      var e = c.e, F = c.F, b = c.b, u = leer();
+      var e = c.e, F = c.F, b = c.b;
       if (!b && modoRk) ponerModo('yo');
+      if (esCfd(e) && !lotesManual) ponerLotes(c);       // CFD: lotes para ~100 puntos de stop con el plan que está activo
+      var u = leer();
       [].forEach.call(container.querySelectorAll('[data-modo]'), function (o) { if (o.getAttribute('data-modo') !== 'yo') o.disabled = !b; });
       marcar('[data-modo]', function (o) { return o.getAttribute('data-modo') === modo; });
       el('pRk').hidden = !modoRk; el('pYo').hidden = modoRk;
       el('balTxt').hidden = el('balBox').hidden = modo !== 'bal';
+      el('copRk').hidden = !b;
+      el('lotAuto').hidden = !(esCfd(e) && lotesManual);
 
       if (modoRk) {
         var pol = polRk(b), P = polDeRanking(pol, F), t = primerTrade(F, P);
         el('rkTxt').innerHTML = (modo === 'bal' ? '<b>El plan:</b> ' : '') + rkFrase(pol, F);
+        el('rkPr1').innerHTML = primerRetiro(F, P).txt;
         // cuánto retiras cada vez (solo planes que suben hasta un retiro)
         el('aBox').hidden = !!P.emb;
         if (!P.emb) {
@@ -843,39 +1042,84 @@
         if (pedido < INF / 10 && t.TP < pedido - 0.5) capl = 'La cuenta solo deja buscar ' + $m(t.TP) + ' en el primer trade (regla de consistencia).';
         else if (pedido < INF / 10 && t.TP > pedido + 0.5) capl = 'El primer trade se sube a ' + $m(t.TP) + ' para que cuente como día mínimo.';
         if (!P.emb && P.slb < INF / 10 && t.SL < P.slb - 0.5) capl += (capl ? ' ' : '') + 'El stop queda en ' + $m(t.SL) + ' ' + porQue(F, t.SL, t.TP, t.room) + '.';
+        var gav = gmaxAviso(F, t.TP);
+        if (gav) capl += (capl ? ' ' : '') + gav;
         el('rgc').textContent = capl;
         el('rgr').hidden = modo !== 'rk' || (ajusteRk === null && ajusteA === null);
       } else {
-        var Pu = polUsuario(u, F);
-        el('grt').innerHTML = u.grande ? '<b>Sí</b>, hago un primer trade grande' : '<b>No</b> hago un primer trade grande (empiezo directo con los días normales)';
-        el('g1').hidden = !u.grande;
-        el('tpgc').textContent = ''; el('slgc').textContent = '';
-        if (u.grande) {
-          var tg = primerTrade(F, Pu);
-          if (tg.TP < u.tpGrande - 0.5) el('tpgc').textContent = 'La cuenta solo deja buscar ' + $m(tg.TP) + ' en este trade (regla de consistencia).';
-          else if (tg.TP > u.tpGrande + 0.5) el('tpgc').textContent = 'Se sube a ' + $m(tg.TP) + ' para que cuente como día mínimo.';
-          if (tg.SL < u.slGrande - 0.5) el('slgc').textContent = 'Se usa ' + $m(tg.SL) + ' ' + porQue(F, tg.SL, tg.TP, tg.room) + '.';
-        }
-        el('t2').textContent = F.n ? 'Días mínimos que pide la cuenta (' + F.n + ' días de al menos ' + $m(F.q) + ')'
-          : (u.grande ? 'Los demás días (hasta poder retirar)' : 'Todos los días (hasta poder retirar)');
-        el('tpcc').textContent = F.n && u.tpChico < F.q - 1e-9 ? 'Ojo: con ' + $m(u.tpChico) + ' un día ganado NO cuenta como día mínimo (pide al menos ' + $m(F.q) + ').' : '';
-        var sc = slChico(F, Pu);
-        el('slcc').textContent = sc < u.slChico - 0.5 ? 'Se usa ' + $m(sc) + ' ' + porQue(F, sc, u.tpChico, F.D) + '.' : '';
-        el('cons2').textContent = F.cons ? 'Si un día pesa demasiado para la regla de consistencia, se hacen días chicos de "arreglo" hasta poder retirar.' : '';
-        el('retn').textContent = retiro === 'min'
-          ? 'Pides el retiro el primer día que se pueda y sacas solo ' + $m(F.minpay) + '; el resto se queda en la cuenta como colchón.'
-          : 'Pides el retiro el primer día que se pueda y sacas todo lo que la cuenta deja.';
+        refrescarYo(c, u);
       }
       tamanos(e, F, u);
+    }
+
+    function refrescarYo(c, u) {
+      var F = c.F, Pu = polUsuario(u, F), cfd = esCfd(c.e);
+      if (tipo === 'subir' && retiro === 'min') { retiro = 'monto'; u.retiro = 'monto'; Pu = polUsuario(u, F); }
+      marcar('[data-tipo]', function (o) { return o.getAttribute('data-tipo') === tipo; });
+      marcar('[data-ret]', function (o) { return o.getAttribute('data-ret') === retiro; });
+      el('g1').hidden = tipo !== 'grande'; el('s1').hidden = tipo !== 'subir';
+      el('slg').disabled = u.slGrandeTodo; el('uk').disabled = u.Ksin; el('ub').disabled = u.slbTodo; el('slc').disabled = u.slChicoTodo;
+      ['tpgc', 'slgc', 'uac', 'ukc', 'ubc', 'tpcc', 'slcc', 'monc', 'tpgp', 'slgp', 'ukp', 'ubp', 'tpcp', 'slcp'].forEach(function (x) { el(x).textContent = ''; });
+      var un = function (v) { return cfd ? v + ' lote' + (v === 1 ? '' : 's') : v + ' MNQ'; };
+      var ptsTxt = function (v, con) { return '= ' + pts(v / (u.ppu * con)) + ' puntos con ' + un(con); };
+      var t = primerTrade(F, Pu), ch = chicoReal(F, Pu);
+      var t1 = '';
+      if (tipo === 'grande') {
+        if (t.TP < u.tpGrande - 0.5) el('tpgc').textContent = 'La cuenta solo deja buscar ' + $m(t.TP) + ' en este trade (regla de consistencia).';
+        else if (t.TP > u.tpGrande + 0.5) el('tpgc').textContent = 'Se sube a ' + $m(t.TP) + ' para que cuente como día mínimo.';
+        var gv = gmaxAviso(F, t.TP); if (gv) el('tpgc').textContent += (el('tpgc').textContent ? ' ' : '') + gv;
+        if (u.slGrandeTodo) el('slg').value = Math.round(t.SL);
+        else if (t.SL < u.slGrande - 0.5) el('slgc').textContent = 'Se usa ' + $m(t.SL) + ' ' + porQue(F, t.SL, t.TP, t.room) + '.';
+        el('tpgp').textContent = ptsTxt(t.TP, u.cGrande); el('slgp').textContent = 'stop ' + $m(t.SL) + ' ' + ptsTxt(t.SL, u.cGrande);
+        t1 = 'Primer trade: buscas <b>+' + $m(t.TP) + '</b> con stop de <b>' + $m(t.SL) + '</b>' + (u.slGrandeTodo ? ' (' + porQue(F, t.SL, t.TP, t.room) + ')' : '') + '.';
+      } else if (tipo === 'subir') {
+        var Ar = retiroDe(Pu, F);
+        if (Math.abs(Ar - u.A) > 0.5) el('uac').textContent = 'Se usa ' + $m(Ar) + (Ar > u.A ? ': el retiro mínimo de la cuenta es ' + $m(F.minpay) + '.' : ': el retiro máximo de la cuenta es ' + $m(F.cap[0]) + '.');
+        if (u.Ksin) el('uk').value = Math.round(t.TP);
+        else if (t.TP < u.K - 0.5) el('ukc').textContent = 'El primer trade busca ' + $m(t.TP) + (F.cons && t.TP < Math.min(u.K, 1e17) - 0.5 && t.build ? ' (lo que falta para retirar, o lo que deja la regla de consistencia).' : ' (lo que falta para poder retirar).');
+        var gv2 = gmaxAviso(F, t.TP); if (gv2) el('ukc').textContent += (el('ukc').textContent ? ' ' : '') + gv2;
+        if (u.slbTodo) el('ub').value = Math.round(t.SL);
+        else if (t.SL < u.slb - 0.5) el('ubc').textContent = 'Se usa ' + $m(t.SL) + ' ' + porQue(F, t.SL, t.TP, t.room) + '.';
+        el('ukp').textContent = 'primer trade ' + $m(t.TP) + ' ' + ptsTxt(t.TP, u.cGrande); el('ubp').textContent = 'stop ' + $m(t.SL) + ' ' + ptsTxt(t.SL, u.cGrande);
+        t1 = 'Cada trade busca lo que te falta para poder retirar ' + $m(Ar) + (u.Ksin ? '' : ', pero nunca más de ' + $m(u.K)) + '. Primer trade: <b>+' + $m(t.TP) + '</b> con stop de <b>' + $m(t.SL) + '</b>' +
+          (u.slbTodo ? ' (' + porQue(F, t.SL, t.TP, t.room) + ')' : '') + '.';
+      } else {
+        t1 = 'Empiezas directo con los días chicos: primer día buscas <b>+' + $m(t.TP) + '</b> con stop de <b>' + $m(t.SL) + '</b>.';
+      }
+      el('t1h').innerHTML = t1;
+      // paso 2: días chicos (en "subir" solo si la cuenta pide días mínimos o consistencia)
+      var con2 = tipo !== 'subir' || F.n > 0 || !!F.cons;
+      el('st2').hidden = !con2; el('n3').textContent = con2 ? '3' : '2';
+      el('t2').textContent = F.n ? 'Días mínimos que pide la cuenta (' + F.n + ' días de al menos ' + $m(F.q) + ')'
+        : (tipo === 'grande' ? 'Los demás días (hasta poder retirar)' : (tipo === 'subir' ? 'Días chicos para cumplir la consistencia' : 'Todos los días (hasta poder retirar)'));
+      el('tpcc').textContent = F.n && u.tpChico < F.q - 1e-9 ? 'Ojo: con ' + $m(u.tpChico) + ' un día ganado NO cuenta como día mínimo (pide al menos ' + $m(F.q) + ').' : '';
+      if (u.slChicoTodo) el('slc').value = Math.round(ch.SL);
+      else if (ch.SL < u.slChico - 0.5) el('slcc').textContent = 'Se usa ' + $m(ch.SL) + ' ' + porQue(F, ch.SL, ch.TP, ch.room) + (ch.despues ? ' (después del día grande)' : '') + '.';
+      el('tpcp').textContent = ptsTxt(ch.TP, u.cChico); el('slcp').textContent = 'stop ' + $m(ch.SL) + ' ' + ptsTxt(ch.SL, u.cChico);
+      el('slcr').innerHTML = con2 ? 'Los días chicos buscan ' + $m(Pu.tpq) + ' con ' + txtStopChico(F, Pu) + '.' + avisoChico(F, Pu) : '';
+      el('cons2').textContent = F.cons && con2 ? 'Si un día pesa demasiado para la regla de consistencia, se hacen días chicos extra hasta poder retirar.' : '';
+      // paso 3: retiro
+      [].forEach.call(container.querySelectorAll('[data-ret="min"]'), function (o) { o.hidden = tipo === 'subir'; o.textContent = 'Saco lo mínimo (' + $m(F.minpay) + ') apenas pueda'; });
+      [].forEach.call(container.querySelectorAll('[data-ret="monto"]'), function (o) { o.textContent = tipo === 'subir' ? 'Saco solo lo del paso 1 (' + $m(retiroDe(Pu, F)) + ')' : 'Saco un monto fijo'; });
+      el('monBox').hidden = !(retiro === 'monto' && tipo !== 'subir');
+      if (retiro === 'monto' && tipo !== 'subir') {
+        var mx = Math.max(Math.min(u.monto, F.cap[0]), F.minpay);
+        if (Math.abs(mx - u.monto) > 0.5) el('monc').textContent = 'Se usa ' + $m(mx) + (mx > u.monto ? ': el retiro mínimo de la cuenta es ' + $m(F.minpay) + '.' : ': el retiro máximo de la cuenta es ' + $m(F.cap[0]) + '.');
+      }
+      el('retn').textContent = retiro === 'max' ? 'Pides el retiro el primer día que se pueda y sacas todo lo que la cuenta deja.'
+        : (retiro === 'min' ? 'Pides el retiro el primer día que se pueda y sacas solo ' + $m(F.minpay) + '; el resto se queda en la cuenta y te protege del límite de pérdida.'
+          : 'Esperas a poder sacar ' + $m(Pu.montoX ? Math.max(Math.min(Pu.montoX, F.cap[0]), F.minpay) : F.minpay) + ' y sacas eso; el resto se queda en la cuenta.');
+      el('pr1').innerHTML = primerRetiro(F, Pu).txt;
     }
 
     /* tamaño de la posición (sección B): etiquetas según el plan y "= N puntos" */
     function tamanos(e, F, u) {
       var cfd = esCfd(e), uni = cfd ? 'Lotes US100' : 'Contratos MNQ', ppu = u.ppu;
       var P = planActivo(e, F, u), grande = !P.emb || !P.sinGrande, chico = P.emb || F.n > 0 || !!F.cons;
+      var un = function (v) { return cfd ? v + ' lote' + (v === 1 ? '' : 's') : v + ' MNQ'; };
       el('Bh').textContent = 'B · Mercado real (Nasdaq' + (cfd ? ' · CFD US100' : '') + ')';
       el('cgl').textContent = uni + (P.emb ? ' · primer trade (día grande)' : ' · trades para llegar al retiro');
-      el('ccl').textContent = uni + (P.emb ? (P.sinGrande ? ' · cada trade' : ' · los demás días') : (F.n ? ' · días mínimos' : ' · días de arreglo'));
+      el('ccl').textContent = uni + (P.emb ? (P.sinGrande ? ' · cada trade' : ' · los demás días') : (F.n ? ' · días mínimos' : ' · días chicos para cumplir la consistencia'));
       el('fcg').hidden = !grande; el('fcc').hidden = !chico;
       var p2 = function (v, c) { return pts(v / (ppu * c)); };
       if (grande) {
@@ -883,23 +1127,27 @@
         el('cgp').textContent = (P.emb ? '' : 'Primer trade: ') + 'objetivo ' + $m(t.TP) + ' = ' + p2(t.TP, u.cGrande) + ' puntos · stop ' + $m(t.SL) + ' = ' + p2(t.SL, u.cGrande) + ' puntos';
       }
       if (chico) {
-        var sc = slChico(F, P);
-        el('ccp').textContent = 'objetivo ' + $m(P.tpq) + ' = ' + p2(P.tpq, u.cChico) + ' puntos · stop ' + $m(sc) + ' = ' + p2(sc, u.cChico) + ' puntos';
+        var ch = chicoReal(F, P);
+        el('ccp').textContent = 'objetivo ' + $m(ch.TP) + ' = ' + p2(ch.TP, u.cChico) + ' puntos · stop ' + $m(ch.SL) + ' = ' + p2(ch.SL, u.cChico) + ' puntos' + (ch.despues ? ' (después del día grande)' : '');
       }
-      el('uni').textContent = cfd ? '1 lote de US100 = $1 por punto (con decimales, de 0.01 en 0.01).' : '1 contrato MNQ = $2 por punto.';
+      el('uni').textContent = cfd ? '1 lote de US100 = $1 por punto (con decimales, de 0.01 en 0.01).' + (lotesManual ? '' : ' Los lotes se ponen solos para que el stop quede en ~100 puntos; si los cambias, se quedan los tuyos.') : '1 contrato MNQ = $2 por punto.';
+      el('tamTxt').textContent = 'Mercado real (B): ' + (grande ? un(u.cGrande) + (P.emb ? ' en el día grande' : ' en los trades para llegar al retiro') : '') +
+        (grande && chico ? ' · ' : '') + (chico ? un(u.cChico) + (P.emb && P.sinGrande ? ' en cada trade' : ' en los días chicos') : '') + '.';
     }
 
     function filaComp(lbl, a, b, fmt, nota) {
       return '<tr><td>' + lbl + (nota ? '<div class="note">' + nota + '</div>' : '') + '</td><td class="n"><b>' + fmt(a) + '</b></td><td class="n">' + fmt(b) + '</td></tr>';
     }
-    function kpi(k, v, s) { return '<div class="kpi"><div class="k">' + k + '</div><div class="v">' + v + '</div>' + (s ? '<div class="s">' + s + '</div>' : '') + '</div>'; }
+    function kpi(k, v, s, info) { return '<div class="kpi"><div class="k">' + k + (info ? inf(info) : '') + '</div><div class="v">' + v + '</div>' + (s ? '<div class="s">' + s + '</div>' : '') + '</div>'; }
 
     function seccionA(e, F, u, rU, rB, best) {
       var dU = dinero(e, rU), dB = rB ? dinero(e, rB) : null;
       var PA = planActivo(e, F, u), grande = PA.emb && !PA.sinGrande;
       var x = function (v) { return v === null || v === undefined ? '—' : '$' + v.toFixed(2); };
       var gan = function (v) { return v === null || v === undefined ? '—' : '<span class="' + (v >= 0 ? 'pos' : 'neg') + '">' + $m(v) + '</span>'; };
+      var f1n = function (v) { return v === null || v === undefined ? '—' : f1(v); };
       var pagaTxt = e.directa ? 'en la cuenta' : 'en evaluaciones';
+      var ev = e.directa ? 'cuentas' : 'evals';
       var head = dU.x === null
         ? '<div class="l1">Esta cuenta no tiene precio verificado: cada fondeada deja en promedio ' + $m(rU.media) + '.</div>'
         : '<div class="l1">Con este plan, por cada $1 que pagas ' + pagaTxt + ' recibes <span class="' + (dU.x >= 1 ? 'pos' : 'neg') + '">' + x(dU.x) + '</span></div>' +
@@ -909,30 +1157,50 @@
       var h = '<h3>A · Matemática (moneda justa, 10,000 simulaciones)</h3>' +
         '<div class="head">' + head + '</div>' +
         '<div class="kpis">' +
-        kpi('Promedio que deja cada fondeada', $m(rU.media), 'si cobra: ' + $m(rU.si_cobra)) +
-        kpi('Cobran (de 10 fondeadas)', f1(10 * rU.p_retiro), grande ? 'ganan el día grande: ' + f1(10 * rU.p_hinch) + ' de 10' : '') +
-        kpi('Se queman sin cobrar (de 10 ' + (e.directa ? 'cuentas' : 'evals') + ')', f1(dU.quem), e.directa ? 'se queman antes del 1.er retiro' : 'no pasan o se queman antes del 1.er retiro') +
-        kpi('Retiros por fondeada', f1(rU.retiros), 'llegan al máximo de retiros: ' + f1(10 * rU.p_tope) + ' de 10') +
+        kpi('Promedio que deja cada fondeada', $m(rU.media), 'si cobra: ' + $m(rU.si_cobra),
+          'Lo que te queda (ya con el split y las comisiones) por cada fondeada, en promedio, contando también las que se queman sin cobrar.') +
+        kpi('Cobran (de 10 fondeadas)', f1(10 * rU.p_retiro), grande ? 'ganan el día grande: ' + f1(10 * rU.p_hinch) + ' de 10' : '',
+          'De cada 10 fondeadas, cuántas llegan a cobrar al menos un retiro.') +
+        (e.directa ? '' : kpi('No pasan la evaluación (de 10 evals)', f1(dU.noPasan), 'dato del ranking',
+          'De cada 10 evaluaciones que compras, cuántas no llegan a fondeada.')) +
+        kpi('Pasan pero se queman sin cobrar (de 10 ' + ev + ')', f1(dU.quemF), 'se queman antes del 1.er retiro',
+          'De cada 10 ' + (e.directa ? 'cuentas' : 'evaluaciones') + ', cuántas ' + (e.directa ? '' : 'pasan pero ') + 'se queman antes de cobrar el primer retiro.') +
+        kpi('Retiros por fondeada', f1(rU.retiros), 'llegan al máximo de retiros: ' + f1(10 * rU.p_tope) + ' de 10',
+          'Cuántos retiros cobra en promedio cada fondeada (la cuenta deja máximo ' + F.maxN + ').') +
         '</div>' +
         '<div class="hint">Cada trade gana con probabilidad stop ÷ (stop + objetivo), 1 trade por día, hasta 250 días. ' +
         (e.directa ? 'Cuenta directa: no hay evaluación.' : 'Se combina con la evaluación: de 10 evaluaciones pasan ' + f1(dU.pasan) + '.') + '</div>' +
         '<h4>' + (igual ? 'Plan del ranking (recalculado aquí) frente al resultado del ranking' : nomPlan + ' frente al mejor plan del ranking') + '</h4>' +
-        '<div class="table-wrap"><table><tr><th>Por cada 10 evaluaciones</th><th class="n">' + (igual ? 'Aquí (plan del ranking)' : nomPlan) + '</th><th class="n">Mejor del ranking</th></tr>' +
-        filaComp('Pasan de 10', dU.pasan, dB ? dB.pasan : null, function (v) { return v === null ? '—' : f1(v); }) +
+        '<div class="table-wrap"><table class="rks-media"><tr><th>Por cada 10 evaluaciones</th><th class="n">' + (igual ? 'Aquí (plan del ranking)' : nomPlan) + '</th><th class="n">Mejor del ranking</th></tr>' +
+        filaComp('Pasan de 10', dU.pasan, dB ? dB.pasan : null, f1n) +
         filaComp('Pagas por 10 evals', dU.pag, dB ? dB.pag : null, $m) +
         filaComp('Recibes por 10 evals', dU.rec, dB ? dB.rec : null, $m) +
         filaComp('Ganancia neta por 10 evals', dU.gan, dB ? dB.gan : null, gan) +
         filaComp('Por cada $1 que pagas', dU.x, dB ? dB.x : null, x) +
-        filaComp('Te pagan (de 10 evals)', dU.cobran, dB ? dB.cobran : null, function (v) { return v === null ? '—' : f1(v); }) +
-        filaComp('Se queman sin cobrar (de 10)', dU.quem, dB ? dB.quem : null, function (v) { return v === null ? '—' : f1(v); }) +
+        filaComp('Te pagan (de 10 evals)', dU.cobran, dB ? dB.cobran : null, f1n) +
+        (e.directa ? '' : filaComp('No pasan la evaluación (de 10)', dU.noPasan, dB ? dB.noPasan : null, f1n)) +
+        filaComp('Pasan pero se queman sin cobrar (de 10)', dU.quemF, dB ? dB.quemF : null, f1n) +
         '<tr><td colspan="3" class="note"><b>Por cada fondeada</b></td></tr>' +
         filaComp('Promedio que deja', rU.media, rB ? rB.media : null, $m) +
-        filaComp('Cobran (de 10 fondeadas)', 10 * rU.p_retiro, rB ? 10 * rB.p_retiro : null, function (v) { return v === null ? '—' : f1(v); }) +
-        filaComp('Retiros por fondeada', rU.retiros, rB ? rB.retiros : null, function (v) { return v === null ? '—' : f1(v); }) +
+        filaComp('Cobran (de 10 fondeadas)', 10 * rU.p_retiro, rB ? 10 * rB.p_retiro : null, f1n) +
+        filaComp('Retiros por fondeada', rU.retiros, rB ? rB.retiros : null, f1n) +
         '</table></div>' +
         (best ? '<div class="hint" style="margin-top:8px">' + (igual ? '' : '<b>Mejor plan del ranking:</b> ' + rkFrase(best.pol, F) + ' ') +
-          'El ranking en Python dio ' + $m(best.fin.media) + ' por fondeada (cobran ' + f1(10 * best.fin.p_retiro) + ' de 10); aquí se recalcula con el mismo motor.</div>' : '');
+          'El ranking en Python dio ' + $m(best.fin.media) + ' por fondeada (cobran ' + f1(10 * best.fin.p_retiro) + ' de 10); aquí se recalcula con el mismo motor, ' +
+          'pero con otras simulaciones al azar, por eso puede cambiar unos centavos por cada $1.</div>' : '');
       el('A').innerHTML = h;
+      // resumen corto debajo del plan (fijo abajo en el teléfono)
+      el('res').innerHTML = '<span class="note">Resultado (A):</span> ' + (dU.x === null
+        ? 'cada fondeada deja <b>' + $m(rU.media) + '</b> · cobran <b>' + f1(10 * rU.p_retiro) + '</b> de 10'
+        : 'por cada $1 recibes <b class="' + (dU.x >= 1 ? 'pos' : 'neg') + '">' + x(dU.x) + '</b> · ganancia por 10 ' + ev + ': <b>' + gan(dU.gan) + '</b> · te pagan <b>' + f1(dU.cobran) + '</b> de 10');
+      // aviso grande si el plan propio nunca cobra
+      var cero = el('cero'), msg = '';
+      if (!modoRk && rU.p_retiro === 0) {
+        if (F.n && u.tpChico < F.q - 1e-9) msg = 'Con este plan nunca llegas a retirar: los días de ' + $m(u.tpChico) + ' no cuentan como días mínimos (la cuenta pide días de al menos ' + $m(F.q) + '). Sube el objetivo por día del paso 2.';
+        else if (PA.montoX && PA.montoX > F.cap[0] * 0.999 && F.cap[0] < INF / 10) msg = 'Con este plan nunca llegas a retirar: el monto que pides es más de lo que la cuenta deja sacar.';
+        else msg = 'Con este plan ninguna simulación llega a retirar. Revisa el objetivo y el stop (el stop real de cada paso está escrito debajo de cada campo) o toca “Volver a poner el plan del ranking”.';
+      }
+      cero.hidden = !msg; cero.textContent = msg;
     }
 
     // meses de arranque: el primer dia de trading de cada mes completo de los datos
@@ -957,11 +1225,11 @@
         : '= unas ' + f1(evalsMes) + ' evaluaciones al mes' + (costoMes === null ? ' (sin precio verificado)' : ' (' + $m(costoMes) + ')');
       var filasB = [];
       var grande = P.emb && !P.sinGrande;
-      var filas = [], tot = 0, cob = 0, mejor = null, peor = null, totPagos = 0, quem = 0, vivas = 0, hin = 0;
+      var filas = [], tot = 0, cob = 0, mejor = null, peor = null, totPagos = 0, quem = 0, vivas = 0, hin = 0, cerr = 0;
       lista.forEach(function (i0) {
-        var r = runMercado(F, P, dias, i0, u.cGrande, u.cChico, true, u.ppu);
+        var r = runMercado(F, P, dias, i0, u.cGrande, u.cChico, true, u.ppu, u.dir);
         var rec10 = NF * r.rec;
-        tot += rec10; totPagos += r.npay; if (r.npay > 0) cob++; if (r.estado === 'quemada') quem++; if (r.estado === 'sigue viva') vivas++; if (r.hinch) hin++;
+        tot += rec10; totPagos += r.npay; if (r.npay > 0) cob++; if (r.estado === 'quemada') quem++; if (r.estado === 'sigue viva') vivas++; if (r.estado === 'cerrada') cerr++; if (r.hinch) hin++;
         var fila = { ym: dias[i0].ym, r: r, rec10: rec10, neto: costoMes === null ? null : rec10 - costoMes };
         if (!mejor || rec10 > mejor.rec10) mejor = fila;
         if (!peor || rec10 < peor.rec10) peor = fila;
@@ -970,7 +1238,8 @@
       var n = lista.length, costoTot = costoMes === null ? null : costoMes * n;
       var netoTot = costoTot === null ? null : tot - costoTot;
       var gan = function (v) { return v === null ? '—' : '<span class="' + (v >= 0 ? 'pos' : 'neg') + '">' + $m(v) + '</span>'; };
-      var cfd = esCfd(e);
+      var cfd = esCfd(e), gm = F.gmax;
+      var dirTxt = u.dir === 'c' ? 'Solo compras' : (u.dir === 'v' ? 'Solo ventas' : 'Compra o venta al azar (una moneda por día, la misma para todas las cuentas)');
       // patrón "todo o nada": muchos meses sin cobrar y algunos meses muy buenos
       var ceros = filas.filter(function (f) { return f.rec10 < 1; }).length;
       var grandes = filas.filter(function (f) { return f.rec10 >= (costoMes ? 3 * costoMes : 1); }).length;
@@ -979,37 +1248,43 @@
           ' meses las fondeadas se queman sin cobrar y solo pierdes lo que costaron las evaluaciones; en ' + grandes + ' mes' + (grandes > 1 ? 'es' : '') + ' cobran mucho y eso paga los demás.' +
           (modo === 'rk' ? ' Si quieres retirar más seguido, prueba el <b>Plan balanceado</b> (arriba).' : '') + '</div>'
         : '';
-      var h = '<div class="note" style="margin-top:12px">Cada mes, el primer día de trading arrancan <b>' + NF + ' fondeada' + (NF > 1 ? 's' : '') + '</b> (las evaluaciones ya están pasadas). Solo compras, 1 trade por día a la apertura de las 9:30 (hora de Nueva York), mismo plan. ' +
-        'Las cuentas siguen de un mes a otro hasta quemarse, llegar al máximo de retiros o acabarse los datos (' + fechaTxt(dias[dias.length - 1].f) + ').</div>' +
+      var h = '<div class="note" style="margin-top:12px">Cada mes, el primer día de trading arrancan <b>' + NF + ' fondeada' + (NF > 1 ? 's' : '') + '</b> (las evaluaciones ya están pasadas). ' + dirTxt + ', 1 trade por día a la apertura de las 9:30 (hora de Nueva York), mismo plan. ' +
+        'Las cuentas siguen de un mes a otro hasta quemarse, llegar al máximo de retiros o acabarse los datos (' + fechaTxt(dias[dias.length - 1].f) + ').' +
+        (gm ? ' ' + esc(gmaxTxt(F)) + (gm.tipo === 'cierra' ? ' Aquí se toma el pago y la cuenta termina.' : (gm.tipo === 'tope' ? ' Aquí el día se recorta a ' + $m(gm.v) + '.' : ' Aquí solo se marca ese día.')) : '') + '</div>' +
         patron +
         '<div class="kpis">' +
-        kpi('Recibido total (' + n + ' meses × ' + NF + ' fondeada' + (NF > 1 ? 's' : '') + ')', $m(tot), totPagos * NF + ' retiros en total') +
-        kpi('Recibido por mes', '<span class="pos">' + $m(tot / n) + '</span>', 'promedio de cada grupo de ' + NF + ' fondeada' + (NF > 1 ? 's' : '')) +
+        kpi('Recibido total (' + n + ' meses × ' + NF + ' fondeada' + (NF > 1 ? 's' : '') + ')', $m(tot), totPagos * NF + ' retiros en total', 'Todo lo que te habrían pagado (ya con el split) las fondeadas que arrancaron en esos meses.') +
+        kpi('Recibido por mes', '<span class="pos">' + $m(tot / n) + '</span>', 'promedio de cada grupo de ' + NF + ' fondeada' + (NF > 1 ? 's' : ''), 'Recibido total ÷ número de meses.') +
         kpi('Costo de las evaluaciones por mes', costoMes === null ? '—' : '<span class="neg">' + $m(costoMes) + '</span>',
           costoMes === null ? 'sin precio verificado' : (e.directa ? NF + ' cuenta' + (NF > 1 ? 's' : '') + ' directa' + (NF > 1 ? 's' : '') : 'unas ' + f1(evalsMes) + ' evaluaciones') +
-          (c && c.activ ? ' + ' + NF + ' activaci' + (NF > 1 ? 'ones' : 'ón') : '') + ' para tener ' + NF + ' fondeada' + (NF > 1 ? 's' : '')) +
-        kpi('NETO total', gan(netoTot), costoTot === null ? 'sin precio verificado' : 'recibido − costo de conseguir las fondeadas (' + $m(costoTot) + ')') +
-        kpi('NETO por mes', gan(netoTot === null ? null : netoTot / n), costoMes === null ? '' : 'costo por mes: ' + $m(costoMes)) +
-        kpi('Mejor mes / peor mes', $m(mejor.rec10) + ' / ' + $m(peor.rec10), mesTxt(mejor.ym) + ' / ' + mesTxt(peor.ym)) +
-        kpi('Cuentas que cobraron al menos 1 vez', Math.round(100 * cob / n) + '%', (grande ? 'ganaron el día grande: ' + Math.round(100 * hin / n) + '% · ' : '') + 'quemadas ' + Math.round(100 * quem / n) + '% · siguen vivas ' + Math.round(100 * vivas / n) + '%') +
+          (c && c.activ ? ' + ' + NF + ' activaci' + (NF > 1 ? 'ones' : 'ón') : '') + ' para tener ' + NF + ' fondeada' + (NF > 1 ? 's' : ''), 'Lo que cuesta en promedio conseguir esas fondeadas cada mes (las evaluaciones que no pasan también se pagan).') +
+        kpi('NETO total', gan(netoTot), costoTot === null ? 'sin precio verificado' : 'recibido − costo de conseguir las fondeadas (' + $m(costoTot) + ')', 'Recibido total menos lo que costaron todas las evaluaciones.') +
+        kpi('NETO por mes', gan(netoTot === null ? null : netoTot / n), costoMes === null ? '' : 'costo por mes: ' + $m(costoMes), 'NETO total ÷ número de meses.') +
+        kpi('Mejor tanda / peor tanda', $m(mejor.rec10) + ' / ' + $m(peor.rec10), mesTxt(mejor.ym) + ' / ' + mesTxt(peor.ym), 'Lo que recibieron las fondeadas que arrancaron en el mejor y en el peor mes (aunque hayan vivido varios meses).') +
+        kpi('Cuentas que cobraron al menos 1 vez', Math.round(100 * cob / n) + '%', (grande ? 'ganaron el día grande: ' + Math.round(100 * hin / n) + '% · ' : '') + 'quemadas ' + Math.round(100 * quem / n) + '% · siguen vivas ' + Math.round(100 * vivas / n) + '%' + (cerr ? ' · cerradas por el día máximo ' + Math.round(100 * cerr / n) + '%' : ''),
+          'De las tandas de fondeadas (una por mes), en cuántas se cobró al menos un retiro.') +
         '</div>' +
         '<div class="hint" style="margin-top:8px"><b>Costo de conseguir ' + NF + ' fondeada' + (NF > 1 ? 's' : '') + ' en un mes</b> = ' + NF + ' × precio' + (c && c.meses > 1 ? ' × ' + c.meses + ' meses' : '') + ' ÷ ' + (e.directa ? '1 (directa)' : 'probabilidad de pasar (' + f1(100 * e.P) + '%)') +
-        (c && c.activ ? ' + ' + NF + ' × activación' : '') + (costoMes === null ? ' (sin precio)' : ' = ' + $m(costoMes)) + '. Equivale a comprar unas ' + f1(evalsMes) + ' evaluaciones al mes (promedio matemático).</div>' +
-        '<div class="table-wrap"><table><tr><th>Arranca</th><th>¿Cobraron?</th><th class="n">Retiros</th><th class="n">Recibido (' + NF + ' cuenta' + (NF > 1 ? 's' : '') + ')</th><th class="n">Neto del mes</th><th class="n">Días</th><th>Cómo terminó</th></tr>';
+        (c && c.activ ? ' + ' + NF + ' × activación' : '') + (costoMes === null ? ' (sin precio)' : ' = ' + $m(costoMes)) + '. Equivale a comprar unas ' + f1(evalsMes) + ' evaluaciones al mes (promedio matemático).' +
+        (NF > 1 ? ' Las ' + NF + ' fondeadas de cada mes hacen los mismos trades (es el mismo mercado): el resultado es ' + NF + ' × una cuenta.' : '') + '</div>' +
+        '<div class="table-wrap"><table class="rks-ancha"><tr><th>Arranca</th><th>¿Cobraron?</th><th class="n">Retiros</th><th class="n">Recibido (' + NF + ' cuenta' + (NF > 1 ? 's' : '') + ')</th><th class="n">Neto de esa tanda</th><th class="n">Días que vivió</th><th>Cómo terminó</th></tr>';
       filas.forEach(function (fi) {
         var r = fi.r;
-        var est = r.estado === 'quemada' ? '<span class="tag q">quemada</span>' : (r.estado === 'sigue viva' ? '<span class="tag v">sigue viva</span>' : '<span class="tag ok">terminó (máx. retiros)</span>');
+        var est = r.estado === 'quemada' ? '<span class="tag q">quemada</span>' : (r.estado === 'sigue viva' ? '<span class="tag v">sigue viva</span>'
+          : (r.estado === 'cerrada' ? '<span class="tag ok">cerrada por un día de ' + $m(gm ? gm.v : 0) + ' (cobra ' + $m(gm ? gm.pago : 0) + ')</span>' : '<span class="tag ok">terminó (máx. retiros)</span>'));
         var det = '<details><summary>ver</summary><div class="note">' +
           (grande ? (r.hinch ? 'Día grande ganado el ' + fechaTxt(r.hinchFecha) + '. ' : 'No ganó el día grande. ') : '') +
-          (r.pagos.length ? 'Retiros: ' + r.pagos.map(function (p) { return fechaTxt(p.f) + ' ' + $m(p.bruto) + ' (te quedan ' + $m(p.neto) + ')'; }).join(' · ') : 'Sin retiros.') +
+          (r.pagos.length ? 'Retiros: ' + r.pagos.map(function (p) { return fechaTxt(p.f) + ' ' + $m(p.bruto) + (p.cierre ? ' (pago por cerrar la cuenta)' : ' (te quedan ' + $m(p.neto) + ')'); }).join(' · ') : 'Sin retiros.') +
           ' Termina el ' + fechaTxt(r.fin) + ' con saldo ' + (r.saldo >= 0 ? '+' : '') + $m(r.saldo) + ' sobre el inicial. ' + r.trades + ' trades.' +
           '</div><div data-dia="' + filasB.length + '"></div></details>';
         filasB.push(r);
         h += '<tr><td>' + mesTxt(fi.ym) + '</td><td>' + (r.npay ? 'Sí' : 'No') + '</td><td class="n">' + r.npay + '</td><td class="n">' + $m(fi.rec10) + '</td><td class="n">' + gan(fi.neto) +
           '</td><td class="n">' + r.dias + '</td><td>' + est + ' ' + det + '</td></tr>';
       });
-      h += '</table></div><details style="margin-top:6px"><summary>Cómo se simula el mercado real</summary><div class="note">' +
+      h += '</table></div><div class="hint">“Neto de esa tanda” = lo que recibieron las fondeadas que arrancaron ese mes (aunque vivan muchos meses) − lo que costó conseguirlas.</div>' +
+        '<details style="margin-top:6px"><summary>Cómo se simula el mercado real</summary><div class="note">' +
         'Sale en el objetivo, en el stop, en el piso del drawdown (en las intradía, con el pico real del trade) o al cierre de las 16:00. ' +
+        (u.dir === 'v' ? 'Ventas: el mismo camino del precio visto al revés (gana si baja). ' : (u.dir === 'a' ? 'Al azar: cada día se tira una moneda (fija para ese día) para comprar o vender. ' : '')) +
         (NF > 1 ? 'Las ' + NF + ' cuentas de un mes hacen los mismos trades (es el mismo mercado), así que el resultado es <b>' + NF + ' × una cuenta</b>. ' : '') + (cfd
           ? 'Cuenta CFD operada en el US100 (el CFD del Nasdaq 100), simulado con el NQ de 1 minuto porque el US100 sigue al Nasdaq 100 (puede haber pequeñas diferencias de precio, spread y horario frente al futuro); ' +
             '1 lote = $1 por punto (lotes con decimales, de 0.01 en 0.01). Revisa en tu plataforma cuánto vale el lote del US100 en tu firma (el tamaño del contrato cambia entre brokers); entra al precio de apertura de las 9:30 y sale exacto en el objetivo o el stop (sin comisiones, spread, swap ni deslizamiento). '
@@ -1017,19 +1292,22 @@
         'Dentro de cada vela de 1 minuto se supone el orden apertura → mínimo → máximo → cierre si la vela sube, y apertura → máximo → mínimo → cierre si baja. ' +
         'El día del retiro no se opera (igual que la matemática).' + (P.emb && !P.sinGrande ? ' Si el día grande cierra a las 16:00 sin tocar objetivo ni stop, al día siguiente se sigue buscando llegar a +' + $m(P.big) + '.' : '') + '</div></details>';
       el('B').innerHTML = h;
-      el('B')._filas = filasB; el('B')._gan = gan; el('B')._uni = cfd ? ' lotes US100' : ' MNQ';
+      el('B')._filas = filasB; el('B')._gan = gan; el('B')._uni = cfd ? ' lotes US100' : ' MNQ'; el('B')._gm = gm;
     }
 
     // detalle dia por dia: se dibuja solo al abrir "ver" (para no cargar el telefono)
     el('B').addEventListener('toggle', function (ev) {
       var d = ev.target; if (!d.open) return;
       var box = d.querySelector('[data-dia]'); if (!box || box.childNodes.length) return;
-      var r = el('B')._filas[+box.getAttribute('data-dia')], gan = el('B')._gan;
-      box.innerHTML = '<div class="table-wrap" style="max-height:60vh;overflow:auto"><table><tr><th>Día</th><th>Qué pasó</th><th class="n">Resultado</th><th class="n">Saldo</th></tr>' +
+      var r = el('B')._filas[+box.getAttribute('data-dia')], gan = el('B')._gan, gm = el('B')._gm;
+      box.innerHTML = '<div class="table-wrap" style="max-height:60vh;overflow:auto"><table class="rks-media"><tr><th>Día</th><th>Qué pasó</th><th class="n">Resultado</th><th class="n">Saldo</th></tr>' +
         r.lineas.map(function (l) {
           var q2 = l.r === 0 ? 'Retiro de ' + $m(l.pago) : (l.r === 1 ? 'Espera (sin operar)' :
-            (l.t.build ? 'Día grande' : 'Día chico') + ' ' + l.t.con + (el('B')._uni || ' MNQ') + ' · TP ' + $m(l.t.TP) + ' / SL ' + $m(l.t.SL) + ' → ' +
-            (l.t.tipo === 'tp' ? 'objetivo' : (l.t.tipo === 'sl' ? (l.vivo ? 'stop' : 'stop / piso: quemada') : (l.vivo ? 'cierre 16:00' : 'cierre: quemada'))));
+            (l.t.build ? 'Día grande' : 'Día chico') + (l.t.venta ? ' (venta)' : '') + ' ' + l.t.con + (el('B')._uni || ' MNQ') + ' · TP ' + $m(l.t.TP) + ' / SL ' + $m(l.t.SL) + ' → ' +
+            (l.t.tipo === 'tp' ? 'objetivo' : (l.t.tipo === 'sl' ? (l.vivo ? 'stop' : 'stop / piso: quemada') : (l.vivo ? 'cierre 16:00' : 'cierre: quemada'))) +
+            (l.t.gm === 'tope' && gm ? ' (recortado a la ganancia máxima del día, ' + $m(gm.v) + ')' : '') +
+            (l.t.gm === 'cierra' && gm ? ' → día de ' + $m(gm.v) + ' o más: la cuenta se cierra y cobras ' + $m(gm.pago) : '') +
+            (l.t.gm === 'live' && gm ? ' (en la firma, este día pasa la cuenta a Live)' : ''));
           return '<tr><td>' + fechaTxt(l.f) + '</td><td>' + q2 + '</td><td class="n">' + (l.r === 2 ? gan(l.t.pnl) : '') + '</td><td class="n">' + $m(l.p) + '</td></tr>';
         }).join('') + '</table></div>';
     }, true);
@@ -1041,7 +1319,8 @@
       var t0 = performance.now();
       var fd = datos.fondeadas[e.fund];
       if (modo === 'bal' && fd.best) pintarBal(actual(), u);
-      var key = e.id + '|' + modoRk + '|' + ajusteRk + '|' + ajusteA + '|' + JSON.stringify(u);
+      var uA = Object.assign({}, u); delete uA.dir; delete uA.nf;
+      var key = e.id + '|' + modoRk + '|' + ajusteRk + '|' + ajusteA + '|' + JSON.stringify(uA);
       if (!soloB || !ultimoA || ultimoA.key !== key) {
         var rU = runMath(F, planActivo(e, F, u), 10000, 250, 7);
         var rB = fd.best ? runMath(F, polDeRanking(fd.best.pol, F), 10000, 250, 7) : null;
@@ -1056,11 +1335,14 @@
     function pronto() { refrescar(); clearTimeout(tm); tm = setTimeout(function () { calcular(false); }, 350); }
     function cambioCuenta() {
       var c = actual(); if (!c) return;
-      tipoContrato(c.e, c.F); ajusteRk = null; ajusteA = null;
+      if (c.e.id === cuentaActual) { pronto(); return; }      // misma cuenta (p. ej. al escribir en el buscador)
+      cuentaActual = c.e.id;
+      tipoContrato(c.e); ajusteRk = null; ajusteA = null; lotesManual = false;
       infoCuenta(c.e, c.F);
       if (!c.b) ponerModo('yo');
-      if (modoRk) llenarDesdeRanking(c);      // con el plan del ranking: "mi propio plan" arranca desde el plan de esta cuenta
+      cargarPlan(c);                          // "mi propio plan": el guardado de ESTA cuenta, o su plan del ranking (nunca el de la cuenta anterior)
       if (modo === 'bal') aplicarBalanceado(c);
+      lsSet('cuenta', c.e.id);
       ponerBarras(); pronto();
     }
     q.addEventListener('input', function () { llenar(q.value); cambioCuenta(); });
@@ -1070,30 +1352,61 @@
         var c = actual(); if (!c) return;
         var m = b.getAttribute('data-modo');
         if (m !== 'yo' && !c.b) return;
+        // al pasar a "mi propio plan" sin haberlo tocado: arranca desde el plan que estabas viendo (mismo resultado)
+        if (m === 'yo' && modoRk && c.b && editado !== c.e.id) llenarDesdePol(c, polRk(c.b));
         ponerModo(m);
+        lotesManual = false;
         if (m === 'rk') { ajusteRk = null; ajusteA = null; }
         if (m === 'bal') aplicarBalanceado(c);
         ponerBarras(); pronto();
       });
     });
-    ['gr', 'tpg', 'slg', 'cg', 'tpc', 'slc', 'cc', 'nf'].forEach(function (x) { el(x).addEventListener('input', pronto); el(x).addEventListener('change', pronto); });
+    function editoPlan() { guardarPlan(); pronto(); }
+    ['tpg', 'slg', 'ua', 'uk', 'ub', 'tpc', 'slc', 'mon'].forEach(function (x) { el(x).addEventListener('input', editoPlan); });
+    ['slgT', 'ukS', 'ubT', 'slcT'].forEach(function (x) { el(x).addEventListener('change', editoPlan); });
+    ['cg', 'cc'].forEach(function (x) {
+      el(x).addEventListener('input', function () { lotesManual = true; pronto(); });
+      el(x).addEventListener('change', function () { var u = leer(); el(x).value = x === 'cg' ? u.cGrande : u.cChico; lotesManual = true; pronto(); });   // muestra lo que de verdad se usa
+    });
+    el('nf').addEventListener('input', pronto); el('nf').addEventListener('change', pronto);
+    el('lotAuto').addEventListener('click', function () { lotesManual = false; pronto(); });
+    el('irTam').addEventListener('click', function () {
+      var fs = el('tamFs'); if (fs.scrollIntoView) fs.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      var i = el('fcg').hidden ? el('cc') : el('cg'); setTimeout(function () { try { i.focus({ preventScroll: true }); } catch (e) { i.focus(); } }, 400);
+    });
     el('tpg').addEventListener('input', function () {
       var c = actual(), v = parseFloat(el('tpg').value), g = el('rgg'); if (!c || !(v > 0)) return;
       if (v > +g.max) g.max = rangoBarra(c.F, v);
       g.value = v;
     });
-    el('rgg').addEventListener('input', function () { el('tpg').value = el('rgg').value; pronto(); });
+    el('rgg').addEventListener('input', function () { el('tpg').value = el('rgg').value; editoPlan(); });
+    [].forEach.call(container.querySelectorAll('[data-tipo]'), function (b) {
+      b.addEventListener('click', function () { tipo = b.getAttribute('data-tipo'); editoPlan(); });
+    });
     [].forEach.call(container.querySelectorAll('[data-ret]'), function (b) {
       b.addEventListener('click', function () {
         retiro = b.getAttribute('data-ret');
         marcar('[data-ret]', function (o) { return o === b; });
-        pronto();
+        editoPlan();
       });
+    });
+    el('copRk').addEventListener('click', function () {
+      var c = actual(); if (!c || !c.b) return;
+      lsSet('plan:' + c.e.id, null); editado = null;
+      llenarDesdePol(c, c.b.pol); ponerBarras(); pronto();
     });
     [].forEach.call(container.querySelectorAll('[data-per]'), function (b) {
       b.addEventListener('click', function () {
         periodo = +b.getAttribute('data-per');
         marcar('[data-per]', function (o) { return o === b; });
+        calcular(true);
+      });
+    });
+    [].forEach.call(container.querySelectorAll('[data-dir]'), function (b) {
+      b.addEventListener('click', function () {
+        if (b.disabled) return;
+        dir = b.getAttribute('data-dir');
+        marcar('[data-dir]', function (o) { return o === b; });
         calcular(true);
       });
     });
@@ -1121,15 +1434,17 @@
     el('balBox').addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); usarFila(ev); } });
     el('rgr').addEventListener('click', function () { ajusteRk = null; ajusteA = null; ponerBarras(); pronto(); });
 
-    // arranque: siempre con el plan del ranking si la cuenta lo tiene
+    // arranque: siempre con el plan del ranking si la cuenta lo tiene ("mi propio plan" = el guardado de la cuenta o su plan del ranking)
     llenar('');
     sel.value = def;
     var c0 = actual();
     if (c0) {
+      cuentaActual = c0.e.id;
       ponerModo(c0.b ? 'rk' : 'yo');
-      tipoContrato(c0.e, c0.F);
+      tipoContrato(c0.e);
       infoCuenta(c0.e, c0.F);
-      if (pedida && c0.b) llenarDesdeRanking(c0);     // abierto con el botón 🧪 de una cuenta: "mi propio plan" arranca desde su plan
+      cargarPlan(c0);
+      if (!pedida) lsSet('cuenta', c0.e.id);
       ponerBarras(); refrescar();
       calcular(false);
     }
@@ -1137,5 +1452,6 @@
 
   // para pruebas (node / consola)
   window.rkSimulador.motor = { dia: dia, tradeMate: tradeMate, nuevaCuenta: nuevaCuenta, prepF: prepF, polDeRanking: polDeRanking, polUsuario: polUsuario, runMath: runMath,
-    decodeMercado: decodeMercado, salidaDia: salidaDia, runMercado: runMercado, dinero: dinero, costoCuenta: costoCuenta };
+    decodeMercado: decodeMercado, salidaDia: salidaDia, runMercado: runMercado, dinero: dinero, costoCuenta: costoCuenta,
+    primerTrade: primerTrade, segundoTrade: segundoTrade, chicoReal: chicoReal, primerRetiro: primerRetiro, lotesDePlan: lotesDePlan };
 })();
