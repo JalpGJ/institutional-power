@@ -397,6 +397,7 @@
   .urlin{flex:1 1 220px;min-width:0;font:inherit;font-size:13px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--card2);color:var(--ink)}
   .shact{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   body.guest .owner-only,body.guest .editonly,body.guest .btn.danger,body.guest .rhint{display:none !important}
+  body.guest .menuwrap,body.public .menuwrap{display:none !important}   /* 26-dic-2026: el menú solo tiene opciones del dueño; al invitado le salía vacío */
   /* Vista PÚBLICA (sin login ni enlace de invitado): solo Dashboard y Retiros. Flujo de Caja y Playbook ocultos. */
   body.guest .tab[data-tab="caja"],body.guest #caja{display:none !important}   /* 15-dic-2026: el invitado no ve Flujo de Caja */
   body.public .tab[data-tab="caja"],body.public .tab[data-tab="playbook"],body.public .tab[data-tab="sistema"],body.public #caja,body.public #playbook,body.public #sistema{display:none !important}
