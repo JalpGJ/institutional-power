@@ -758,12 +758,12 @@ window.FIREBASE_CONFIG = {
           <li><b>Plan automático:</b> cada cuenta trae su plan paso a paso (objetivo y stop de cada día), el que deja más dinero según sus reglas. Toca <b>Ver plan</b>.</li>
           <li><b>Reglas:</b> toca el nombre de una cuenta para ver todas sus reglas y el enlace a su página oficial.</li>
           <li><b>🧪 Simulador:</b> prueba el plan con el mercado real del Nasdaq de los últimos 3 años.</li>
-          <li><b>Pestañas:</b> Futuros 50K · Futuros en todos los tamaños con precio · CFD · Mixto (todas juntas) · Parejas (cobertura entre dos firmas) · Simulador · Empresas de fondeo (reglas de cada firma).</li>
+          <li><b>Pestañas:</b> Futuros 50K · Futuros en todos los tamaños con precio · CFD · Mixto (todas juntas) · Parejas (cobertura entre dos firmas) · Plan semanal (10 evaluaciones por semana en 3 empresas) · Simulador · Empresas de fondeo (reglas de cada firma).</li>
           <li><b>Objetivo de la fondeada:</b> mira cómo cambia todo si usas un objetivo más chico que el recomendado (75%, 50% o 30%).</li>
         </ul>
       </details>
     </div>
-    <div class="rk-sw" id="rkSw"><button data-m="futuros" class="on">Futuros 50K</button><button data-m="tam">Futuros: todos los tamaños + precio</button><button data-m="cfd">CFD</button><button data-m="mixto">Mixto (futuros + CFD)</button><button data-m="parejas">🤝 Parejas (cobertura)</button><button data-m="sim">🧪 Simulador</button><button data-m="reglas">Empresas de fondeo</button></div>
+    <div class="rk-sw" id="rkSw"><button data-m="futuros" class="on">Futuros 50K</button><button data-m="tam">Futuros: todos los tamaños + precio</button><button data-m="cfd">CFD</button><button data-m="mixto">Mixto (futuros + CFD)</button><button data-m="parejas">🤝 Parejas (cobertura)</button><button data-m="semanal">📅 Plan semanal</button><button data-m="sim">🧪 Simulador</button><button data-m="reglas">Empresas de fondeo</button></div>
     <div class="rk-tp" id="rkTPbox"><label for="rkTP">Objetivo de la fondeada:</label> <select id="rkTP"><option value="">100% · el recomendado</option><option value="75">75% del recomendado</option><option value="50">50% del recomendado</option><option value="30">30% del recomendado</option></select><span class="sub"> · Cambia todo el ranking: mismo stop, objetivo más chico en cada trade de la fondeada.</span></div>
     <div class="rk-buscar"><input id="rkBuscar" type="search" aria-label="Buscar firma o cuenta" placeholder="Buscar firma o cuenta (ej. Lucid, Apex, Flex)…" autocomplete="off"><span class="sub"> · Toca el título de una columna (ej. "Pasan de 10") para ordenar por ella.</span></div>
     <div class="sub" id="rkFecha"></div>
@@ -1104,7 +1104,7 @@ async function renderRanking(){
       +'Los días mínimos siguen pidiendo lo que exige la firma. La evaluación no cambia.</div></div>'; }
     else aviso='<div class="card"><div class="sub">La versión al '+rkTP+'% todavía no está publicada; se muestra el ranking normal.</div></div>';
   }
-  body.innerHTML=aviso+(({cfd:src.cfd_html,reglas:rkData.reglas_html,mixto:src.mix_html,tam:src.tam_html,parejas:rkData.par_html}[rkModo]||(rkModo==="futuros"?src.fut_html:""))||'<div class="card"><div class="sub">Sin datos para esta sección.</div></div>');
+  body.innerHTML=aviso+(({cfd:src.cfd_html,reglas:rkData.reglas_html,mixto:src.mix_html,tam:src.tam_html,parejas:rkData.par_html,semanal:rkData.sem_html}[rkModo]||(rkModo==="futuros"?src.fut_html:""))||'<div class="card"><div class="sub">Sin datos para esta sección.</div></div>');
   const q=$("rkBuscar"); q.oninput=rkFiltrar; rkFiltrar();
   rkOrdenable();
 }
@@ -2580,7 +2580,7 @@ renderAll();
     const gone=m=>{ IP.gate("loading",m||"Este enlace no es válido o ya fue desactivado. Pídele uno nuevo a Andrés."); IP.status("off","Enlace inactivo"); };
     if(IP.guest==="public"){ gone(); return; }      // la vista pública sigue desactivada (14-dic-2026)
     IP.rankingTP=async(f)=>{ const d=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rktp"+f)); if(!d.exists()) return null; const o=d.data(); try{ const t2=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rktp"+f+"t")); if(t2.exists()&&t2.data().tam_html_gz) o.tam_html_gz=t2.data().tam_html_gz; }catch(e){} return o; };
-    IP.ranking=async()=>{ const d=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-ranking")); if(!d.exists()) return null; const o=d.data(); try{ const t=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rktam")); if(t.exists()) { const td=t.data(); o.tam_html=td.tam_html; o.tam_html_gz=td.tam_html_gz; } }catch(e){} try{ const pz=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rkpar")); if(pz.exists()) o.par_html_gz=pz.data().par_html_gz; }catch(e){} try{ const ct=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rkcfdt")); if(ct.exists()&&ct.data().cfd_html_gz){ o.cfd_html_gz=ct.data().cfd_html_gz; delete o.cfd_html; } }catch(e){} return o; };
+    IP.ranking=async()=>{ const d=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-ranking")); if(!d.exists()) return null; const o=d.data(); try{ const t=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rktam")); if(t.exists()) { const td=t.data(); o.tam_html=td.tam_html; o.tam_html_gz=td.tam_html_gz; } }catch(e){} try{ const pz=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rkpar")); if(pz.exists()) o.par_html_gz=pz.data().par_html_gz; }catch(e){} try{ const sz=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rksem")); if(sz.exists()) o.sem_html_gz=sz.data().sem_html_gz; }catch(e){} try{ const ct=await GF.getDoc(GF.doc(gdb,"shared",IP.guest+"-rkcfdt")); if(ct.exists()&&ct.data().cfd_html_gz){ o.cfd_html_gz=ct.data().cfd_html_gz; delete o.cfd_html; } }catch(e){} return o; };
     GF.onSnapshot(GF.doc(gdb,"shared",IP.guest),{},snap=>{
       if(!snap.exists()){ if(snap.metadata&&snap.metadata.fromCache) return; gone(); return; }
       IP.applyRemote(snap.data()); IP.gate(null);
@@ -2700,9 +2700,10 @@ renderAll();
         try{ const r=await F.getDoc(F.doc(db,"users",user.uid,"ranking","actual")); if(r.exists()) await F.setDoc(sharedRef(token+"-ranking"),Object.assign({},r.data(),{ownerUid:user.uid,active:true})); }catch(e){ console.warn("ranking invitado:",e&&e.code||e); }
         try{ const r=await F.getDoc(F.doc(db,"users",user.uid,"ranking","tam")); if(r.exists()) await F.setDoc(sharedRef(token+"-rktam"),Object.assign({},r.data(),{ownerUid:user.uid,active:true})); }catch(e){ console.warn("ranking tam invitado:",e&&e.code||e); }
         try{ const r=await F.getDoc(F.doc(db,"users",user.uid,"ranking","par")); if(r.exists()) await F.setDoc(sharedRef(token+"-rkpar"),Object.assign({},r.data(),{ownerUid:user.uid,active:true})); }catch(e){ console.warn("ranking parejas invitado:",e&&e.code||e); }
+        try{ const r=await F.getDoc(F.doc(db,"users",user.uid,"ranking","sem")); if(r.exists()) await F.setDoc(sharedRef(token+"-rksem"),Object.assign({},r.data(),{ownerUid:user.uid,active:true})); }catch(e){ console.warn("plan semanal invitado:",e&&e.code||e); }
         try{ const r=await F.getDoc(F.doc(db,"users",user.uid,"ranking","cfdt")); if(r.exists()) await F.setDoc(sharedRef(token+"-rkcfdt"),Object.assign({},r.data(),{ownerUid:user.uid,active:true})); }catch(e){ console.warn("ranking cfd tamaños invitado:",e&&e.code||e); }
         for(const f of ["75","50","30","75t","50t","30t"]){ try{ const r=await F.getDoc(F.doc(db,"users",user.uid,"ranking","tp"+f)); if(r.exists()) await F.setDoc(sharedRef(token+"-rktp"+f),Object.assign({},r.data(),{ownerUid:user.uid,active:true})); }catch(e){ console.warn("ranking tp invitado:",e&&e.code||e); } }
-        if(old){ try{ await F.deleteDoc(sharedRef(old)); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-ranking")); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-rktam")); }catch(e){} for(const f of ["75","50","30","75t","50t","30t"]){ try{ await F.deleteDoc(sharedRef(old+"-rktp"+f)); }catch(e){} } try{ await F.deleteDoc(sharedRef(old+"-rkpar")); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-rkcfdt")); }catch(e){} }
+        if(old){ try{ await F.deleteDoc(sharedRef(old)); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-ranking")); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-rktam")); }catch(e){} for(const f of ["75","50","30","75t","50t","30t"]){ try{ await F.deleteDoc(sharedRef(old+"-rktp"+f)); }catch(e){} } try{ await F.deleteDoc(sharedRef(old+"-rkpar")); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-rksem")); }catch(e){} try{ await F.deleteDoc(sharedRef(old+"-rkcfdt")); }catch(e){} }
         return share;
       },
       async revoke(){
@@ -2713,6 +2714,7 @@ renderAll();
         try{ await F.deleteDoc(sharedRef(share.token+"-rktam")); }catch(e){}
         for(const f of ["75","50","30","75t","50t","30t"]){ try{ await F.deleteDoc(sharedRef(share.token+"-rktp"+f)); }catch(e){} }
         try{ await F.deleteDoc(sharedRef(share.token+"-rkpar")); }catch(e){}
+        try{ await F.deleteDoc(sharedRef(share.token+"-rksem")); }catch(e){}
         try{ await F.deleteDoc(sharedRef(share.token+"-rkcfdt")); }catch(e){}
         await F.deleteDoc(shareRef()); share=null;
       },
@@ -2794,7 +2796,7 @@ renderAll();
     const finRef=F.doc(db,"users",u.uid,"finanzas","actual");
     IP.finanzas=async()=>{ const d=await F.getDoc(finRef); return d.exists()?d.data():null; };
     IP.rankingTP=async(f)=>{ const d=await F.getDoc(F.doc(db,"users",u.uid,"ranking","tp"+f)); if(!d.exists()) return null; const o=d.data(); try{ const t2=await F.getDoc(F.doc(db,"users",u.uid,"ranking","tp"+f+"t")); if(t2.exists()&&t2.data().tam_html_gz) o.tam_html_gz=t2.data().tam_html_gz; }catch(e){} return o; };
-    IP.ranking=async()=>{ const d=await F.getDoc(F.doc(db,"users",u.uid,"ranking","actual")); if(!d.exists()) return null; const o=d.data(); try{ const t=await F.getDoc(F.doc(db,"users",u.uid,"ranking","tam")); if(t.exists()) { const td=t.data(); o.tam_html=td.tam_html; o.tam_html_gz=td.tam_html_gz; } }catch(e){} try{ const pz=await F.getDoc(F.doc(db,"users",u.uid,"ranking","par")); if(pz.exists()) o.par_html_gz=pz.data().par_html_gz; }catch(e){} try{ const ct=await F.getDoc(F.doc(db,"users",u.uid,"ranking","cfdt")); if(ct.exists()&&ct.data().cfd_html_gz){ o.cfd_html_gz=ct.data().cfd_html_gz; delete o.cfd_html; } }catch(e){} return o; };
+    IP.ranking=async()=>{ const d=await F.getDoc(F.doc(db,"users",u.uid,"ranking","actual")); if(!d.exists()) return null; const o=d.data(); try{ const t=await F.getDoc(F.doc(db,"users",u.uid,"ranking","tam")); if(t.exists()) { const td=t.data(); o.tam_html=td.tam_html; o.tam_html_gz=td.tam_html_gz; } }catch(e){} try{ const pz=await F.getDoc(F.doc(db,"users",u.uid,"ranking","par")); if(pz.exists()) o.par_html_gz=pz.data().par_html_gz; }catch(e){} try{ const sz=await F.getDoc(F.doc(db,"users",u.uid,"ranking","sem")); if(sz.exists()) o.sem_html_gz=sz.data().sem_html_gz; }catch(e){} try{ const ct=await F.getDoc(F.doc(db,"users",u.uid,"ranking","cfdt")); if(ct.exists()&&ct.data().cfd_html_gz){ o.cfd_html_gz=ct.data().cfd_html_gz; delete o.cfd_html; } }catch(e){} return o; };
     if(!IP.guest) F.getDoc(finRef).then(d=>{ if(user&&user.uid===u.uid&&d.exists()) document.body.classList.add("fin-owner"); }).catch(()=>{});
     let reconciled=false;
     IP.gate("loading","Sincronizando tus datos…"); IP.gateErr("");
