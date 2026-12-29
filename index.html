@@ -1269,11 +1269,19 @@ function delLote(id){
   save();
   toast("Lote de "+l.empresa+" enviado a la papelera"+(rets.length?" con "+rets.length+" retiro"+(rets.length===1?"":"s"):""),"Deshacer",()=>trashRestore(pid));
 }
+/* Lotes de "retiro directo" (FTMO Pro): no hay día grande. Cada fondeada es una cuenta que retira directo;
+   se miden aparte (compradas → fondeadas → retiros) y NO entran a las cifras de hinchazón. */
+function esDirecto(l){ return !!l && l.modelo==="directo"; }
 function setFondeadasCount(id,val){
   const l=data.lotes.find(x=>x.id===id);
   let n=parseInt(val); if(isNaN(n)||n<0) n=0; if(n>l.cantidad) n=l.cantidad;
+  if(esDirecto(l)){
+    const maxRet=data.retiros.filter(r=>r.loteId===l.id).reduce((m,r)=>Math.max(m,r.cuentaNum),0);
+    if(n<maxRet) n=maxRet;   // no borrar cuentas que ya tienen retiros
+    const prev=l.cuentas; l.cuentas=[];
+    for(let i=1;i<=n;i++){ const old=prev.find(c=>c.num===i); l.cuentas.push({num:i, alias:old?old.alias:"", fechaHincha:""}); }
+  } else if(l.cuentas.length>n) l.cuentas=l.cuentas.slice(0,n);   // no puede haber mas hinchadas que fondeadas
   l.fondeadas=n;
-  if(l.cuentas.length>n) l.cuentas=l.cuentas.slice(0,n);   // no puede haber mas hinchadas que fondeadas
   save();
 }
 function setHinchadas(id,val){
@@ -1307,19 +1315,20 @@ function renderLotes(){
     const fondeoRate=l.cantidad?(100*fondeadas/l.cantidad):0;
     const hinchRate=fondeadas?(100*hinch/fondeadas):0;
     const retirosLote=data.retiros.filter(r=>r.loteId===l.id);
+    const dir=esDirecto(l);
     const accts=l.cuentas.map(c=>{
       const rc=retirosLote.filter(r=>r.cuentaNum===c.num);
       const suma=rc.reduce((s,r)=>s+r.monto,0);
       return `<div class="acct">#${c.num}
         <input placeholder="nombre/ID" value="${c.alias||""}" onchange="setAlias('${l.id}',${c.num},this.value)">
-        <input type="date" class="fh" title="Fecha de hinchazón" value="${c.fechaHincha||""}" onchange="setFechaHincha('${l.id}',${c.num},this.value)">
+        ${dir?"":`<input type="date" class="fh" title="Fecha de hinchazón" value="${c.fechaHincha||""}" onchange="setFechaHincha('${l.id}',${c.num},this.value)">`}
         ${rc.length?`<span class="rate">${fmtUSD(suma)} · ${rc.length} ret</span>`:""}
       </div>`;
     }).join("");
     return `<div class="lote">
       <div class="top">
         <div>
-          <span class="pill emp">${l.empresa}</span>
+          <span class="pill emp">${l.empresa}</span>${dir?' <span class="pill" title="Sin día grande: cada fondeada retira directo. Se mide aparte.">retiro directo</span>':""}
           <div class="meta">${l.fecha} · ${l.cantidad} cuentas × ${fmtUSD(l.costoUnidad)} = <b>${fmtUSD(total)}</b></div>
         </div>
         <button class="btn danger" onclick="delLote('${l.id}')">✕ eliminar</button>
@@ -1329,11 +1338,11 @@ function renderLotes(){
         <input type="number" min="0" max="${l.cantidad}" value="${fondeadas}" onchange="setFondeadasCount('${l.id}',this.value)">
         <span class="rate">fondeo ${fondeoRate.toFixed(0)}% (${fondeadas}/${l.cantidad})</span>
       </div>
-      <div class="fond">
+      ${dir?"":`<div class="fond">
         <label class="sub">Hinchadas <span style="color:var(--faint)">(día grande logrado)</span>:</label>
         <input type="number" min="0" max="${fondeadas}" value="${hinch}" onchange="setHinchadas('${l.id}',this.value)">
         <span class="rate">hinchazón ${hinchRate.toFixed(0)}% (${hinch}/${fondeadas})</span>
-      </div>
+      </div>`}
       ${hinch?`<div class="accts">${accts}</div>`:""}
     </div>`;
   }).join("");
@@ -1461,7 +1470,7 @@ function renderCajaResumen(){
   const extra=(data.extras||[]).reduce((s,x)=>s+(x.monto||0),0);
   const retirado=data.retiros.reduce((s,r)=>s+(r.monto||0),0)+extra;
   const neto=retirado-invertido;
-  const hinch=data.lotes.reduce((s,l)=>s+(l.cuentas?l.cuentas.length:0),0);
+  const hinch=data.lotes.reduce((s,l)=>s+(l.cuentas&&!esDirecto(l)?l.cuentas.length:0),0);
   const st=(v,l,cls)=>`<div class="stat"><div class="k ${cls||""}">${v}</div><div class="l">${l}</div></div>`;
   box.innerHTML=
     st(fmtUSD(retirado),"Total retirado · "+data.retiros.length+(data.retiros.length===1?" retiro":" retiros")+(extra?" + otros "+fmtUSD(extra):""),"money")+
@@ -1603,17 +1612,30 @@ function metrics(R){
   const invertido=L.reduce((s,l)=>s+costo(l),0), retirado=retCtas+extra, neto=retirado-invertido;
   const capital=capL.reduce((s,l)=>s+costo(l),0);
   const roi=capital>0?100*neto/capital:0;
-  const compradas=L.reduce((s,l)=>s+l.cantidad,0);
-  const fondeadas=L.reduce((s,l)=>s+(l.fondeadas||0),0);
-  const hinchadas=L.reduce((s,l)=>s+l.cuentas.length,0);
-  const hinchCap=capL.reduce((s,l)=>s+l.cuentas.length,0);
+  // embudo de HINCHAZÓN (Lucid, Tradeify, Blue Guardian…): sin los lotes de retiro directo (FTMO Pro)
+  const dirIds=new Set(data.lotes.filter(esDirecto).map(l=>l.id));
+  const LH=L.filter(l=>!esDirecto(l)), capLH=capL.filter(l=>!esDirecto(l)), TH=T.filter(r=>!dirIds.has(r.loteId));
+  const retH=TH.reduce((s,r)=>s+r.monto,0), invH=LH.reduce((s,l)=>s+costo(l),0);
+  const compradas=LH.reduce((s,l)=>s+l.cantidad,0);
+  const fondeadas=LH.reduce((s,l)=>s+(l.fondeadas||0),0);
+  const hinchadas=LH.reduce((s,l)=>s+l.cuentas.length,0);
+  const hinchCap=capLH.reduce((s,l)=>s+l.cuentas.length,0);
   const tasaFondeo=compradas>0?100*fondeadas/compradas:0;
   const tasaHinch=fondeadas>0?100*hinchadas/fondeadas:0;
-  const costoPorHinch=hinchadas>0?invertido/hinchadas:null;
+  const costoPorHinch=hinchadas>0?invH/hinchadas:null;
   const multiplo=invertido>0?retirado/invertido:null;
-  const retMedio=hinchCap>0?retCtas/hinchCap:null;                  // generado en promedio por cuenta hinchada (suma de todos sus retiros)
-  const retProm=T.length>0?retCtas/T.length:null;                 // promedio por retiro individual
-  const retPorCta=hinchCap>0?T.length/hinchCap:null;                // cuántos retiros lleva cada cuenta, en promedio
+  const retMedio=hinchCap>0?retH/hinchCap:null;                     // generado en promedio por cuenta hinchada (suma de todos sus retiros)
+  const retProm=TH.length>0?retH/TH.length:null;                   // promedio por retiro individual
+  const retPorCta=hinchCap>0?TH.length/hinchCap:null;               // cuántos retiros lleva cada cuenta, en promedio
+  // embudo de RETIRO DIRECTO (FTMO Pro): compradas → fondeadas → retiros, aparte
+  const LD=L.filter(esDirecto), capLD=capL.filter(esDirecto), TD=T.filter(r=>dirIds.has(r.loteId));
+  const dInv=LD.reduce((s,l)=>s+costo(l),0), dRet=TD.reduce((s,r)=>s+r.monto,0);
+  const dComp=LD.reduce((s,l)=>s+l.cantidad,0), dFond=LD.reduce((s,l)=>s+(l.fondeadas||0),0), dFondCap=capLD.reduce((s,l)=>s+(l.fondeadas||0),0);
+  const dir={hay:dirIds.size>0, nLotes:LD.length, compradas:dComp, fondeadas:dFond, fondCap:dFondCap,
+    tasaFondeo:dComp>0?100*dFond/dComp:null, invertido:dInv, retirado:dRet, neto:dRet-dInv, multiplo:dInv>0?dRet/dInv:null,
+    nRet:TD.length, retProm:TD.length?dRet/TD.length:null, genPorFond:dFondCap>0?dRet/dFondCap:null,
+    retPorFond:dFondCap>0?TD.length/dFondCap:null, costoPorFond:dFond>0?dInv/dFond:null,
+    empresas:[...new Set(data.lotes.filter(esDirecto).map(l=>l.empresa))]};
   const porCta={};
   T.forEach(r=>{ const k=r.loteId+"|"+r.cuentaNum; const c=porCta[k]=porCta[k]||{loteId:r.loteId,num:r.cuentaNum,tot:0,n:0}; c.tot+=r.monto; c.n++; });
   const mejorCta=Object.values(porCta).sort((a,b)=>b.tot-a.tot)[0]||null;
@@ -1645,11 +1667,11 @@ function metrics(R){
   const E={}, ge=e=>E[e]=E[e]||{cap:0,inv:0,ret:0,comp:0,fond:0,hin:0};
   data.empresas.forEach(ge);
   capL.forEach(l=>{ ge(l.empresa).cap+=costo(l); });
-  L.forEach(l=>{ const e=ge(l.empresa); e.inv+=costo(l); e.comp+=l.cantidad; e.fond+=(l.fondeadas||0); e.hin+=l.cuentas.length; });
+  L.forEach(l=>{ const e=ge(l.empresa); e.inv+=costo(l); e.comp+=l.cantidad; e.fond+=(l.fondeadas||0); if(esDirecto(l)) e.dir=true; else e.hin+=l.cuentas.length; });
   T.forEach(r=>{ const l=data.lotes.find(x=>x.id===r.loteId); if(l) ge(l.empresa).ret+=r.monto; });
   X.forEach(x=>{ if(E[x.empresa]) E[x.empresa].ret+=x.monto; });
   const empArr=Object.keys(E).filter(e=>E[e].cap>0&&(todo||E[e].inv>0||E[e].ret>0)).map(e=>{ const x=E[e], n=x.ret-x.inv;
-    return {emp:e,...x,neto:n,roi:100*n/x.cap,fondeoRate:x.comp>0?100*x.fond/x.comp:null,hinchRate:x.fond>0?100*x.hin/x.fond:null}; });
+    return {emp:e,...x,neto:n,roi:100*n/x.cap,fondeoRate:x.comp>0?100*x.fond/x.comp:null,hinchRate:(x.fond>0&&!x.dir)?100*x.hin/x.fond:null}; });
   // curva de capital (ganancia neta acumulada DENTRO del periodo, en escala de tiempo real)
   const byDay={};
   L.forEach(l=>{ (byDay[l.fecha]=byDay[l.fecha]||{c:0,r:0}).c+=costo(l); });
@@ -1692,7 +1714,7 @@ function metrics(R){
     }
   }
   const desde=R.from||firstF, hasta=R.to||(lastF&&lastF>hoy?lastF:hoy);      // fechas que se muestran como «tiempo de esta contabilidad»
-  return {R,desde,hasta,todo,invertido,retirado,neto,capital,roi,compradas,fondeadas,hinchadas,hinchCap,tasaFondeo,tasaHinch,costoPorHinch,multiplo,retMedio,retProm,retPorCta,mejorCta,
+  return {R,desde,hasta,todo,invertido,retirado,neto,capital,roi,compradas,fondeadas,hinchadas,hinchCap,tasaFondeo,tasaHinch,costoPorHinch,multiplo,retMedio,retProm,retPorCta,mejorCta,dir,nLotesH:LH.length,nRetH:TH.length,
     nLotes:L.length,nRet:T.length,mesesArr,mejorMes,
     netoMes:fm.n,gMes:fm.g,iMes:fm.i,netoAnio:fa.n,gAnio:fa.g,iAnio:fa.i,anio:String(Y),mesNombre:MESES[M],
     anualizado,dias,mesesOp,netoMensual,empArr,eq,filas,gran,recortado};
@@ -1742,8 +1764,9 @@ function renderDash(){
         m.anualizado==null?"Muy poco tiempo para proyectar":"Proyección lineal · "+m.dias+(todo?" días operando":" días del periodo"),{neg:m.anualizado!=null&&m.anualizado<0,title:"El ROI del periodo proyectado a 365 días de forma lineal"})}
     </div>
 
+    ${m.dir.hay?`<h3 style="margin:22px 0 4px">Cuentas con hinchazón</h3><div class="sub" style="margin-bottom:10px">Lucid, Tradeify, Blue Guardian y demás cuentas de día grande. ${esc(m.dir.empresas.join(", "))} se mide aparte, más abajo.</div>`:""}
     <div class="grid4">
-      ${kpi("layers","Compradas",String(m.compradas),m.nLotes+(m.nLotes===1?" lote":" lotes"),todo?{}:{title:"Cuentas de los lotes comprados dentro del periodo"})}
+      ${kpi("layers","Compradas",String(m.compradas),m.nLotesH+(m.nLotesH===1?" lote":" lotes"),todo?{}:{title:"Cuentas de los lotes comprados dentro del periodo"})}
       ${kpi("check","Fondeadas",m.compradas>0?m.tasaFondeo.toFixed(0)+"%":"—",m.fondeadas+" de "+m.compradas+" compradas")}
       ${kpi("zap","Hinchadas",m.fondeadas>0?m.tasaHinch.toFixed(0)+"%":"—",m.hinchadas+" de "+m.fondeadas+" fondeadas")}
       ${kpi("tag","Costo / cuenta hinchada",m.costoPorHinch==null?"—":fmtUSD(m.costoPorHinch),(todo?"Total invertido":"Invertido en el periodo")+" ÷ hinchadas")}
@@ -1753,14 +1776,30 @@ function renderDash(){
       ${kpi("bars","Generado por cuenta hinchada",m.retMedio==null?"—":fmtUSD(m.retMedio),
         m.hinchCap>0?(todo?"Total retirado ÷ "+m.hinchCap+" hinchadas":"Retirado ÷ "+m.hinchCap+" hinchadas acumuladas"):"Aún no hay cuentas hinchadas",
         {title:"Lo que en promedio genera cada cuenta hinchada sumando TODOS sus retiros (total retirado ÷ cuentas hinchadas)"})}
-      ${kpi("net","Retiro promedio",m.retProm==null?"—":fmtUSD(m.retProm),"Total retirado ÷ "+m.nRet+(m.nRet===1?" retiro":" retiros"),
+      ${kpi("net","Retiro promedio",m.retProm==null?"—":fmtUSD(m.retProm),"Total retirado ÷ "+m.nRetH+(m.nRetH===1?" retiro":" retiros"),
         {title:"Promedio de cada retiro individual (total retirado ÷ número de retiros)"})}
-      ${kpi("mult","Retiros por cuenta hinchada",m.retPorCta==null?"—":m.retPorCta.toFixed(2),m.nRet+(m.nRet===1?" retiro en ":" retiros en ")+m.hinchCap+(m.hinchCap===1?" hinchada":" hinchadas"),
+      ${kpi("mult","Retiros por cuenta hinchada",m.retPorCta==null?"—":m.retPorCta.toFixed(2),m.nRetH+(m.nRetH===1?" retiro en ":" retiros en ")+m.hinchCap+(m.hinchCap===1?" hinchada":" hinchadas"),
         {title:"Cuántos retiros lleva cada cuenta hinchada en promedio"})}
       ${kpi("up","Mejor cuenta",m.mejorCta?fmtUSD(m.mejorCta.tot):"—",
         m.mejorCta?"#"+m.mejorCta.num+(m.mejorCta.alias?" "+esc(m.mejorCta.alias):"")+" · "+esc(m.mejorCta.emp)+" · "+m.mejorCta.n+(m.mejorCta.n===1?" retiro":" retiros"):"Sin retiros en este periodo",
         {title:"La cuenta que más ha retirado en total (suma de todos sus retiros)"})}
     </div>
+
+    ${m.dir.hay?(()=>{ const d=m.dir;
+      return `<h3 style="margin:22px 0 4px">Retiro directo · ${esc(d.empresas.join(", "))}</h3>
+      <div class="sub" style="margin-bottom:10px">Sin día grande: cada cuenta que pasa la evaluación retira directo. Se mide aparte para no mezclarla con las cuentas de hinchazón. (Lo que gana y gasta sí suma al rendimiento total de arriba.)</div>
+      <div class="grid4">
+        ${kpi("layers","Compradas",String(d.compradas),d.nLotes+(d.nLotes===1?" lote":" lotes")+" · "+fmtUSD(d.invertido),{title:"Evaluaciones compradas (en el periodo) y lo que costaron"})}
+        ${kpi("check","Fondeadas",d.tasaFondeo==null?"—":d.tasaFondeo.toFixed(0)+"%",d.fondeadas+" de "+d.compradas+" compradas",{title:"% de las evaluaciones que pasaron"})}
+        ${kpi("tag","Costo / cuenta fondeada",d.costoPorFond==null?"—":fmtUSD(d.costoPorFond),"Invertido ÷ fondeadas",{title:"Cuánto cuesta en promedio conseguir una fondeada"})}
+        ${kpi("net","Ganancia neta",fmtUSD(d.neto),"Retirado "+fmtUSD(d.retirado)+" − invertido "+fmtUSD(d.invertido),{neg:d.neto<0,title:"Retiros menos compras, solo de este tipo de cuenta"})}
+      </div>
+      <div class="grid4">
+        ${kpi("bars","Generado por cuenta fondeada",d.genPorFond==null?"—":fmtUSD(d.genPorFond),d.fondCap>0?"Retirado ÷ "+d.fondCap+(d.fondCap===1?" fondeada":" fondeadas"):"Aún no hay fondeadas",{title:"Lo que en promedio deja cada fondeada sumando todos sus retiros"})}
+        ${kpi("net","Retiro promedio",d.retProm==null?"—":fmtUSD(d.retProm),d.nRet+(d.nRet===1?" retiro":" retiros"),{title:"Promedio de cada retiro"})}
+        ${kpi("mult","Retiros por cuenta fondeada",d.retPorFond==null?"—":d.retPorFond.toFixed(2),d.nRet+(d.nRet===1?" retiro en ":" retiros en ")+d.fondCap+(d.fondCap===1?" fondeada":" fondeadas"),{title:"Cuántos retiros lleva cada fondeada en promedio"})}
+        ${kpi("mult","Múltiplo",d.multiplo==null?"—":d.multiplo.toFixed(2)+"x",d.multiplo==null?"Sin compras en este periodo":"Por cada $1 invertido has retirado $"+d.multiplo.toFixed(2),{title:"Retirado ÷ invertido, solo de este tipo de cuenta"})}
+      </div>`; })():""}
 
     <div class="card chartcard">
       <div class="ch-h"><div><h3>Curva de capital del negocio</h3>
@@ -1809,7 +1848,7 @@ function renderDash(){
         <td data-l="Retirado" class="num r">${fmtUSD(e.ret)}</td>
         <td data-l="Invertido" class="num r">${fmtUSD(e.inv)}</td>
         <td data-l="Fondeo" class="num r" title="${e.fond} de ${e.comp} compradas">${e.fondeoRate==null?"—":e.fondeoRate.toFixed(0)+"%"}</td>
-        <td data-l="Hinchazón" class="num r" title="${e.hin} de ${e.fond} fondeadas">${e.hinchRate==null?"—":e.hinchRate.toFixed(0)+"%"}</td></tr>`).join("")}
+        <td data-l="Hinchazón" class="num r" title="${e.dir?"Retiro directo: no hay día grande":e.hin+" de "+e.fond+" fondeadas"}">${e.dir?"no aplica":e.hinchRate==null?"—":e.hinchRate.toFixed(0)+"%"}</td></tr>`).join("")}
       </tbody></table>
     </div>
 
