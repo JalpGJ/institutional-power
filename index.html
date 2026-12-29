@@ -420,7 +420,20 @@
   .rku-seg button .sub{font-size:11px}
   .rku-seg button.on{background:var(--accent-bg);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
   .rku-f select,.rku-f input{width:100%;box-sizing:border-box;min-height:36px;background:var(--card2);color:var(--ink);border:1px solid var(--line2);border-radius:10px;padding:6px 10px;font-size:14px}
-  .rku-cnt{grid-column:1/-1;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:14px;border-top:1px solid var(--line);padding-top:10px}
+  .rku-cnt{grid-column:1/-1;font-size:12.5px;border-top:1px solid var(--line);padding-top:10px}
+  /* barra compacta arriba del ranking: buscar + botón de filtros (los filtros se esconden) */
+  .rku-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 12px}
+  .rku-bar input{flex:1 1 280px;max-width:440px;min-height:40px;box-sizing:border-box;background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:999px;padding:8px 16px;font-size:14px}
+  .rku-bar input:focus{outline:none;border-color:var(--accent)}
+  .rku-tog{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 16px;border-radius:999px;background:var(--card);color:var(--ink);border:1px solid var(--line2);font-weight:600;font-size:14px;cursor:pointer}
+  .rku-tog:hover,.rku-tog.on{border-color:var(--accent);color:var(--accent-ink)}
+  .rku-tog.on .rku-car{transform:rotate(180deg)} .rku-car{display:inline-block;transition:transform .15s;font-size:12px}
+  .rku-act{background:var(--accent);color:#04120a;border-radius:999px;min-width:20px;height:20px;padding:0 6px;font-size:12px;font-weight:800;display:inline-flex;align-items:center;justify-content:center}
+  .rku-act[hidden],.rku-reset[hidden]{display:none}
+  .rku-n{font-size:13.5px;color:var(--muted)} .rku-n b{color:var(--ink)}
+  .rku-reset{background:none;border:0;color:var(--accent-ink);font-size:13.5px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:4px}
+  .rku-fil[hidden]{display:none}
+  #ranking .rk-intro{margin-top:16px}
   /* tabla del ranking: números centrados, mismo ancho por dígito, filas con aire */
   #rkBody .rku-tabla{padding:0;overflow:hidden}
   #rkBody .rku-wrap{max-height:80vh;border:0;border-radius:16px}
@@ -810,6 +823,9 @@ window.FIREBASE_CONFIG = {
 
   <!-- ===================== RANKING DE FIRMAS (dueño + invitado). Datos: users/{uid}/ranking/actual y shared/{token}-ranking ===================== -->
   <section class="panel" id="ranking">
+    <div class="rk-sw" id="rkSw"><button data-m="uni" class="on">🏆 Ranking</button><button data-m="sim">🧪 Simulador</button><button data-m="reglas">Empresas de fondeo</button></div>
+    <div id="rkBody"><div class="card"><div class="sub">Cargando…</div></div></div>
+    <div class="sub" id="rkFecha"></div>
     <div class="rk-intro">
       <h2>Ranking de firmas</h2>
       <p>Todas las cuentas de fondeo (futuros y CFD, en todos sus tamaños) en <b>un solo ranking</b>, ordenado por la <b>puntuación</b>: cuánto te devuelve cada $1 que pagas y cuánto dinero necesitas para aguantar hasta cobrar. Usa los filtros para ver solo lo que te interesa.</p>
@@ -819,9 +835,6 @@ window.FIREBASE_CONFIG = {
         <p>Con eso y las reglas de cada cuenta se simula 10,000 veces cada una: cuántas de cada 10 se pasan, cuánto deja la fondeada en retiros y cuántas se queman. Así se mide <b>la cuenta</b>, no al trader. En el 🧪 Simulador puedes comprobar que con el mercado real del Nasdaq los números salen muy parecidos.</p>
       </details>
     </div>
-    <div class="rk-sw" id="rkSw"><button data-m="uni" class="on">🏆 Ranking</button><button data-m="sim">🧪 Simulador</button><button data-m="reglas">Empresas de fondeo</button></div>
-    <div class="sub" id="rkFecha"></div>
-    <div id="rkBody"><div class="card"><div class="sub">Cargando…</div></div></div>
   </section>
 
   <!-- ===================== FINANZAS PERSONALES (solo dueño) ===================== -->
@@ -1183,15 +1196,18 @@ function rkUni(body){
     const tams=[...new Set(filas.map(r=>+r.dataset.tam))].sort((a,b)=>a-b), firmas=[...new Set(filas.map(r=>r.dataset.firma))].sort((a,b)=>a.localeCompare(b,"es"));
     const kfmt=t=>(t>=1000?(t/1000).toLocaleString("en-US")+"K":t);
     const el=document.createElement("div"); el.className="rku-box";
-    el.innerHTML='<div class="card rku-fil">'
-      +'<div class="rku-f"><label for="rkuQ">Buscar</label><input id="rkuQ" type="search" autocomplete="off" placeholder="Firma o cuenta (ej. Lucid, FTMO, Flex)…"><div class="sub">Por nombre de la firma o de la cuenta (sin importar tildes ni mayúsculas).</div></div>'
+    el.innerHTML='<div class="rku-bar"><input id="rkuQ" type="search" autocomplete="off" aria-label="Buscar firma o cuenta" placeholder="🔎 Buscar firma o cuenta (ej. Lucid, FTMO, Flex)…">'
+      +'<button type="button" class="rku-tog" id="rkuTog" aria-expanded="false">Filtros <span class="rku-act" id="rkuAct" hidden></span> <span class="rku-car">▾</span></button>'
+      +'<span class="rku-n" id="rkuN"></span><button type="button" class="rku-reset" id="rkuReset" hidden>Quitar filtros</button></div>'
+      +'<div class="card rku-fil" id="rkuFil" hidden>'
       +RKU_FIL.map(f=>'<div class="rku-f"><label>'+f.lab+'</label><div class="rku-seg" data-k="'+f.k+'">'+f.ops.map(o=>'<button type="button" data-v="'+o[0]+'"'+(o[0]===""?' class="on"':'')+'>'+o[1]+(o[0]?' <span class="sub">'+cnt(f.k,o[0])+'</span>':'')+'</button>').join("")+'</div><div class="sub">'+f.txt+'</div></div>').join("")
       +'<div class="rku-f"><label for="rkuTam">Tamaño</label><select id="rkuTam" data-k="tam"><option value="">Todos los tamaños</option>'+tams.map(t=>'<option value="'+t+'">'+kfmt(t)+' ('+cnt("tam",String(t))+')</option>').join("")+'</select><div class="sub">Tamaño de la cuenta (saldo inicial).</div></div>'
       +'<div class="rku-f"><label for="rkuFirma">Firma</label><select id="rkuFirma" data-k="firma"><option value="">Todas las firmas</option>'+firmas.map(f=>'<option value="'+esc(f)+'">'+esc(f)+' ('+cnt("firma",f)+')</option>').join("")+'</select><div class="sub">Solo las cuentas de una empresa.</div></div>'
-      +'<div class="rku-cnt"><span id="rkuN"></span><button type="button" class="btn" id="rkuReset">Quitar filtros</button><span class="sub">Toca el título de una columna para ordenar por ella (otra vez = al revés).</span></div></div>'
+      +'<div class="rku-cnt sub">Toca el título de una columna para ordenar por ella (otra vez = al revés).</div></div>'
       +'<div class="card rku-tabla"><div class="table-wrap rku-wrap"><table class="rku"><thead><tr>'+RKU_COLS.map((c,i)=>'<th'+(i>1&&i<14?' class="n"':'')+(c[1]?' title="'+esc(c[1])+'"':'')+' data-ci="'+i+'">'+c[0]+'</th>').join("")+'</tr></thead><tbody></tbody></table></div></div>';
     const tb=el.querySelector("tbody"); filas.forEach(r=>tb.appendChild(r));
-    if(como){ const c=document.createElement("div"); c.className="card"; c.appendChild(como); el.insertBefore(c,el.querySelector(".rku-tabla")); }
+    if(como){ const c=document.createElement("div"); c.className="card"; c.appendChild(como); el.insertBefore(c,el.querySelector(".rku-tabla").nextSibling); }
+    el.querySelector("#rkuTog").addEventListener("click",()=>{ const f=el.querySelector("#rkuFil"), b=el.querySelector("#rkuTog"); f.hidden=!f.hidden; b.setAttribute("aria-expanded",String(!f.hidden)); b.classList.toggle("on",!f.hidden); });
     src.querySelectorAll("template").forEach(t=>el.appendChild(t));
     rkData._uni={el,filas,tb};
     el.querySelectorAll(".rku-seg").forEach(g=>g.addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; rkF[g.dataset.k]=b.dataset.v; g.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b)); rkUniFiltrar(); }));
@@ -1225,7 +1241,10 @@ function rkUniFiltrar(){
   U.filas.forEach(r=>{ const d=r.dataset;
     const ok=(!rkF.mk||d.mk===rkF.mk)&&(!rkF.fz||d.fz===rkF.fz)&&(!rkF.dd||d.dd===rkF.dd)&&(!rkF.tam||d.tam===rkF.tam)&&(!rkF.firma||d.firma===rkF.firma)&&(!q||norm(r.cells[1].textContent).includes(q));
     r.style.display=ok?"":"none"; if(ok){ n++; r.cells[0].textContent=n; } });
-  const s=U.el.querySelector("#rkuN"); if(s) s.innerHTML='Mostrando <b>'+n+'</b> de '+U.filas.length+' cuentas';
+  const s=U.el.querySelector("#rkuN"); if(s) s.innerHTML='<b>'+n+'</b> de '+U.filas.length+' cuentas';
+  const act=["mk","fz","dd","tam","firma"].filter(k=>rkF[k]).length, a=U.el.querySelector("#rkuAct");   // cuántos filtros hay puestos
+  if(a){ a.hidden=!act; a.textContent=act; }
+  const rs=U.el.querySelector("#rkuReset"); if(rs) rs.hidden=!(act||q);
 }
 function rkPlan(id){ const t=document.getElementById("rp-"+id); if(t) rkCard(t.innerHTML,"",true); }   // "Ver plan": tarjeta encima de la página
 function rkCard(inner,botones,ancho){
