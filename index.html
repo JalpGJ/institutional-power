@@ -461,6 +461,7 @@
   .rku-cal b{color:var(--ink)} .rku-cal .nw{white-space:nowrap}
   .rku-sim{background:none;border:1px solid var(--line2);color:var(--muted);border-radius:999px;padding:3px 9px;font-size:11px;cursor:pointer}
   .rku-sim:hover{border-color:var(--accent);color:var(--accent-ink)}
+  td.rku-acc2{text-align:center;vertical-align:middle}  td.rku-acc2 .rku-plan{display:block;margin:0 auto}  td.rku-acc2 .rku-sim{display:block;margin:7px auto 0;white-space:nowrap}
   .rku-pts{display:inline-flex;align-items:center;justify-content:center;min-width:42px;padding:5px 8px;border-radius:10px;font-weight:800;font-size:14.5px;background:var(--amber-bg);color:var(--amber)}
   .rku-pts.pos{background:var(--accent-bg);color:var(--accent-ink)} .rku-pts.neg{background:var(--red-bg);color:var(--red-ink)}
   #rkBody table.rku details.rk-pi summary{list-style:none;display:inline-block;cursor:pointer;min-height:0;padding:0}
@@ -1180,7 +1181,7 @@ const RKU_COLS=[["#",""],
   ["Dinero por fondeada","Lo que deja en promedio cada fondeada, ya con el split (cuenta también las que se queman sin cobrar)."],
   ["Vida de la fondeada (días)","Días que opera la fondeada en promedio hasta quemarse o llegar al tope de retiros."],
   ["Ganancia neta por 10 evals","Lo que te llega en retiros (ya descontado lo que se queda la firma) menos lo que pagas por 10 evaluaciones."],
-  ["Plan",""]];
+  ["Estrategia",""]];
 const RKU_FIL=[
   {k:"mk",lab:"Mercado",ops:[["","Todos"],["fut","Futuros"],["cfd","CFD"]],txt:"Futuros = NQ/MNQ por contratos. CFD = US100 y otros por lotes."},
   {k:"fz",lab:"Evaluación",ops:[["","Todas"],["1","1 fase"],["2","2 fases"],["3","3 fases"],["d","Directa"]],txt:"Cuántas fases hay que pasar antes de la fondeada. Directa = se compra ya fondeada, sin evaluación."},
@@ -3042,6 +3043,6 @@ renderAll();
   new MutationObserver(()=>{ clearTimeout(unir.t); unir.t=setTimeout(unir,150); }).observe(document.body,{childList:true,subtree:true});
 })();
 </script>
-<script src="simulador.js?v=20261227c" defer></script>
+<script src="simulador.js?v=20261229a" defer></script>
 </body>
 </html>

@@ -400,6 +400,8 @@
     '.rks td.n,.rks th.n{text-align:right;white-space:nowrap}' +
     '.rks tr.tu td{background:var(--accent-bg)}' +
     '.rks tr[data-v]{cursor:pointer}' +
+    '.rks .rks-fold{margin-top:12px;border-top:1px solid var(--line);padding-top:6px}.rks .rks-fold>summary{font-weight:600;font-size:14px}.rks .card>.rks-fold:first-child{margin-top:0;border-top:0;padding-top:0}' +
+    '.rks .rks-sum .kpi.big{flex:1 1 200px;padding:14px 16px}.rks .rks-sum .kpi.big .v{font-size:28px}.rks .rks-sum .kpi.big .k{font-size:13px}' +
     '.rks details summary{cursor:pointer;color:var(--accent-ink,var(--accent));min-height:28px;padding:4px 0;display:inline-block}' +
     '.rks .tag{font-size:11px;padding:1px 7px;border-radius:8px;background:var(--card2);border:1px solid var(--line2);white-space:nowrap}' +
     '.rks .tag.q{background:var(--red-bg,rgba(255,90,70,.14));border-color:transparent}' +
@@ -440,8 +442,8 @@
   /* aviso debajo de un objetivo cuando un solo trade llega a la ganancia máxima por día */
   function gmaxAviso(F, TP) {
     var g = F.gmax; if (!g || !(TP >= g.v - 1e-9)) return '';
-    if (g.tipo === 'cierra') return 'Ojo: un día de ' + $m(g.v) + ' o más cierra esta cuenta (te pagan ' + $m(g.pago || 0) + ' o pasas a Live). En el mercado real (B) se simula así: la cuenta termina con ese pago. La matemática (A) no lo tiene en cuenta.';
-    if (g.tipo === 'tope') return 'Ojo: esta cuenta no deja ganar más de ' + $m(g.v) + ' en un día; lo de más se descuenta. En el mercado real (B) el día se recorta a ' + $m(g.v) + '; la matemática (A) no lo tiene en cuenta.';
+    if (g.tipo === 'cierra') return 'Ojo: un día de ' + $m(g.v) + ' o más cierra esta cuenta (te pagan ' + $m(g.pago || 0) + ' o pasas a Live). En el mercado real se simula así: la cuenta termina con ese pago. La matemática no lo tiene en cuenta.';
+    if (g.tipo === 'tope') return 'Ojo: esta cuenta no deja ganar más de ' + $m(g.v) + ' en un día; lo de más se descuenta. En el mercado real el día se recorta a ' + $m(g.v) + '; la matemática no lo tiene en cuenta.';
     return 'Ojo: un día de ' + $m(g.v) + ' o más pasa esta cuenta a Live (lo que pasa después no se simula).';
   }
 
@@ -658,12 +660,15 @@
       '<div class="rks">' +
       // ---- 1. la cuenta
       '<div class="card"><h3>🎯 Simulador de fondeada</h3>' +
-      '<div class="note">Elige la cuenta y cómo la vas a operar. Abajo ves la matemática (A) y cómo le habría ido en el Nasdaq real (B). Todo se recalcula solo.</div>' +
+      '<div class="note">Elige una cuenta y mira cómo le habría ido. Todo se recalcula solo.</div>' +
       '<div class="rks-row" style="margin-top:12px">' +
       '<div class="rks-f"><label for="' + id('q') + '">Buscar cuenta</label><input type="search" id="' + id('q') + '" placeholder="Ej.: lucid flex 50" autocomplete="off"></div>' +
       '<div class="rks-f w2"><label for="' + id('cta') + '">Cuenta (evaluación → fondeada)</label><select id="' + id('cta') + '"></select></div>' +
       '</div><div id="' + id('info') + '" class="note" style="margin-top:10px"></div>' +
-      '<div class="rules" id="' + id('reglas') + '"></div></div>' +
+      '<details class="rks-fold"><summary>Ver las reglas de esta fondeada</summary><div class="rules" id="' + id('reglas') + '"></div></details></div>' +
+
+      // ---- resumen (29-dic-2026: lo importante arriba, el detalle escondido)
+      '<div class="card rks-sum" id="' + id('sum') + '"><h3>Resultado</h3><div class="kpis" id="' + id('sumK') + '">Calculando…</div><div id="' + id('sumP') + '"></div></div>' +
 
       // ---- 2. el plan
       '<div class="card"><h3>¿Cómo vas a operar la fondeada?</h3>' +
@@ -676,6 +681,7 @@
       '<div class="rks-panel" id="' + id('pRk') + '">' +
       '<div class="frase" id="' + id('balTxt') + '" hidden></div>' +
       '<div class="frase" id="' + id('rkTxt') + '"></div>' +
+      '<details class="rks-fold" id="' + id('ajF') + '"><summary>Ajustar el plan (opcional)</summary>' +
       '<div class="rks-ok" id="' + id('rkPr1') + '"></div>' +
       '<div class="barra" id="' + id('aBox') + '"><div class="tit"><span>Cuánto retiras cada vez</span></div>' +
       '<div class="seg" role="radiogroup" aria-label="Cuánto retiras cada vez" id="' + id('aSeg') + '"></div>' +
@@ -685,7 +691,7 @@
       '<div class="hint" id="' + id('rgh') + '"></div><div class="capl" id="' + id('rgc') + '"></div>' +
       '<button type="button" class="btn2 sm" id="' + id('rgr') + '" style="margin-top:8px" hidden>Volver al plan original del ranking</button></div>' +
       '<div id="' + id('balBox') + '" hidden></div>' +
-      '</div>' +
+      '</details></div>' +
       // b) mi propio plan
       '<div class="rks-panel" id="' + id('pYo') + '" hidden>' +
       '<div class="step"><h4><span class="num">1</span><span>Cómo subes la cuenta hasta poder retirar</span></h4>' +
@@ -718,12 +724,11 @@
       '<button type="button" class="btn2 sm" id="' + id('copRk') + '" style="margin-top:10px">Volver a poner el plan del ranking de esta cuenta</button>' +
       '</div>' +
       '<div class="rks-tam" id="' + id('tamLink') + '"><span id="' + id('tamTxt') + '"></span><button type="button" class="btn2 sm" id="' + id('irTam') + '">Cambiar contratos</button></div>' +
-      '<div class="rks-res" id="' + id('res') + '" aria-live="polite">Calculando…</div>' +
-      '<div class="tiempo" id="' + id('tiempo') + '"></div></div>' +
+      '<div class="rks-res" id="' + id('res') + '" aria-live="polite" hidden>Calculando…</div>' +
+      '<div class="tiempo" id="' + id('tiempo') + '" hidden></div></div>' +
 
       // ---- resultados
-      '<div class="card" id="' + id('A') + '"></div>' +
-      '<div class="card"><h3 id="' + id('Bh') + '">B · Mercado real (Nasdaq)</h3>' +
+      '<div class="card"><h3 id="' + id('Bh') + '">Mercado real (Nasdaq)</h3>' +
       '<div class="seg" role="radiogroup" aria-label="Periodo">' +
       '<button type="button" role="radio" data-per="3" aria-checked="true" class="on">Últimos 3 años</button>' +
       '<button type="button" role="radio" data-per="1" aria-checked="false">Último año</button></div>' +
@@ -732,15 +737,16 @@
       '<button type="button" role="radio" data-dir="v" aria-checked="false"' + (hayVentas ? '' : ' disabled') + '>Ventas</button>' +
       '<button type="button" role="radio" data-dir="a" aria-checked="false"' + (hayVentas ? '' : ' disabled') + '>Al azar (moneda)</button></div>' +
       '<div class="hint">Ojo: de 2023 a 2026 el Nasdaq subió mucho, así que las compras salen mejor que la matemática. Prueba “Ventas” o “Al azar” para ver el otro lado.</div>' +
-      '<fieldset id="' + id('tamFs') + '"><legend>Tamaño de la posición</legend>' +
-      '<div class="hint" style="margin:0 0 8px">La matemática (A) es en dólares: esto solo cambia el mercado real (cuántos puntos son tu objetivo y tu stop).</div>' +
+      '<details class="rks-fold" id="' + id('tamF') + '"><summary>Cambiar contratos y fondeadas por mes</summary><fieldset id="' + id('tamFs') + '"><legend>Tamaño de la posición</legend>' +
+      '<div class="hint" style="margin:0 0 8px">La matemática es en dólares: esto solo cambia el mercado real (cuántos puntos son tu objetivo y tu stop).</div>' +
       '<div class="rks-row">' +
       '<div class="rks-f" id="' + id('fcg') + '"><label for="' + id('cg') + '" id="' + id('cgl') + '">Contratos MNQ</label><input type="number" inputmode="numeric" min="1" step="1" id="' + id('cg') + '" value="10"><span class="pts" id="' + id('cgp') + '"></span></div>' +
       '<div class="rks-f" id="' + id('fcc') + '"><label for="' + id('cc') + '" id="' + id('ccl') + '">Contratos MNQ</label><input type="number" inputmode="numeric" min="1" step="1" id="' + id('cc') + '" value="5"><span class="pts" id="' + id('ccp') + '"></span></div>' +
       '<div class="rks-f"><label for="' + id('nf') + '">Fondeadas nuevas por mes</label><input type="number" inputmode="numeric" min="1" step="1" id="' + id('nf') + '" value="3"><span class="pts" id="' + id('nfeq') + '"></span></div>' +
       '</div><div class="hint" id="' + id('uni') + '"></div>' +
-      '<button type="button" class="btn2 sm" id="' + id('lotAuto') + '" style="margin-top:8px" hidden>Volver a los lotes automáticos (~100 puntos de stop)</button></fieldset>' +
-      '<div id="' + id('B') + '"></div></div>' +
+      '<button type="button" class="btn2 sm" id="' + id('lotAuto') + '" style="margin-top:8px" hidden>Volver a los lotes automáticos (~100 puntos de stop)</button></fieldset></details>' +
+      '<details class="rks-fold"><summary>Ver mes por mes en el Nasdaq real</summary><div id="' + id('B') + '"></div></details></div>' +
+      '<div class="card"><details class="rks-fold"><summary>Ver la matemática completa (moneda justa, 10,000 simulaciones)</summary><div id="' + id('A') + '"></div></details></div>' +
       '</div>';
 
     var el = function (x) { return document.getElementById(id(x)); };
@@ -958,7 +964,7 @@
       };
       var h = '<h4>Opciones (toca una fila para usarla)</h4><div class="table-wrap"><table class="rks-media"><tr>' +
         (emb ? '<th>Día grande</th>' : '<th>Retiras cada vez (al menos)</th><th>Objetivo máx. por trade</th>') +
-        '<th class="n">Por cada $1</th><th class="n">Meses con retiro (de ' + cur.nm + ')</th><th class="n">Cobran (de 10)</th><th class="n">Retiro promedio (B)</th></tr>';
+        '<th class="n">Por cada $1</th><th class="n">Meses con retiro (de ' + cur.nm + ')</th><th class="n">Cobran (de 10)</th><th class="n">Retiro promedio</th></tr>';
       vis.forEach(function (z) {
         var f = z.f;
         h += '<tr data-v="' + z.i + '" tabindex="0"' + (mismaVar(f.v, va) ? ' class="tu"' : '') + '>' +
@@ -1117,7 +1123,7 @@
       var cfd = esCfd(e), uni = cfd ? 'Lotes US100' : 'Contratos MNQ', ppu = u.ppu;
       var P = planActivo(e, F, u), grande = !P.emb || !P.sinGrande, chico = P.emb || F.n > 0 || !!F.cons;
       var un = function (v) { return cfd ? v + ' lote' + (v === 1 ? '' : 's') : v + ' MNQ'; };
-      el('Bh').textContent = 'B · Mercado real (Nasdaq' + (cfd ? ' · CFD US100' : '') + ')';
+      el('Bh').textContent = 'Mercado real (Nasdaq' + (cfd ? ' · CFD US100' : '') + ')';
       el('cgl').textContent = uni + (P.emb ? ' · primer trade (día grande)' : ' · trades para llegar al retiro');
       el('ccl').textContent = uni + (P.emb ? (P.sinGrande ? ' · cada trade' : ' · los demás días') : (F.n ? ' · días mínimos' : ' · días chicos para cumplir la consistencia'));
       el('fcg').hidden = !grande; el('fcc').hidden = !chico;
@@ -1131,12 +1137,30 @@
         el('ccp').textContent = 'objetivo ' + $m(ch.TP) + ' = ' + p2(ch.TP, u.cChico) + ' puntos · stop ' + $m(ch.SL) + ' = ' + p2(ch.SL, u.cChico) + ' puntos' + (ch.despues ? ' (después del día grande)' : '');
       }
       el('uni').textContent = cfd ? '1 lote de US100 = $1 por punto (con decimales, de 0.01 en 0.01).' + (lotesManual ? '' : ' Los lotes se ponen solos para que el stop quede en ~100 puntos; si los cambias, se quedan los tuyos.') : '1 contrato MNQ = $2 por punto.';
-      el('tamTxt').textContent = 'Mercado real (B): ' + (grande ? un(u.cGrande) + (P.emb ? ' en el día grande' : ' en los trades para llegar al retiro') : '') +
+      el('tamTxt').textContent = 'Mercado real: ' + (grande ? un(u.cGrande) + (P.emb ? ' en el día grande' : ' en los trades para llegar al retiro') : '') +
         (grande && chico ? ' · ' : '') + (chico ? un(u.cChico) + (P.emb && P.sinGrande ? ' en cada trade' : ' en los días chicos') : '') + '.';
     }
 
     function filaComp(lbl, a, b, fmt, nota) {
       return '<tr><td>' + lbl + (nota ? '<div class="note">' + nota + '</div>' : '') + '</td><td class="n"><b>' + fmt(a) + '</b></td><td class="n">' + fmt(b) + '</td></tr>';
+    }
+    // resumen de arriba: 4 números grandes (29-dic-2026, Andrés: el simulador tenía demasiada información)
+    var sumA = null, sumB = null;
+    function pintarResumen() {
+      var k = '';
+      var big = function (t, v, s) { return '<div class="kpi big"><div class="k">' + t + '</div><div class="v">' + v + '</div>' + (s ? '<div class="s">' + s + '</div>' : '') + '</div>'; };
+      var pn = function (v) { return v === null || v === undefined ? '—' : '<span class="' + (v >= 0 ? 'pos' : 'neg') + '">' + $m(v) + '</span>'; };
+      if (sumB) {
+        var dirT = sumB.dir === 'c' ? 'comprando' : (sumB.dir === 'v' ? 'vendiendo' : 'compra o venta al azar');
+        k += big('Ganancia neta por mes', pn(sumB.neto), 'Nasdaq real, ' + (periodo === 3 ? 'últimos 3 años' : 'último año') + ', ' + dirT + ', ' + sumB.NF + ' fondeada' + (sumB.NF > 1 ? 's' : '') + ' nueva' + (sumB.NF > 1 ? 's' : '') + ' al mes');
+        k += big('Meses en que cobraste', Math.round(100 * sumB.cob) + '%', 'de ' + sumB.n + ' meses');
+      }
+      if (sumA) {
+        k += big('Por cada $1 que pagas', sumA.x === null ? '—' : '<span class="' + (sumA.x >= 1 ? 'pos' : 'neg') + '">$' + sumA.x.toFixed(2) + '</span>', 'matemática con moneda justa');
+        k += big(sumA.directa ? 'Te pagan de 10 cuentas' : 'Te pagan de 10 evaluaciones', f1(sumA.cobran), 'cobran al menos un retiro');
+      }
+      el('sumK').innerHTML = k || 'Calculando…';
+      el('sumP').innerHTML = sumB && sumB.patron ? sumB.patron : '';
     }
     function kpi(k, v, s, info) { return '<div class="kpi"><div class="k">' + k + (info ? inf(info) : '') + '</div><div class="v">' + v + '</div>' + (s ? '<div class="s">' + s + '</div>' : '') + '</div>'; }
 
@@ -1154,8 +1178,9 @@
           '<div class="l2">Ganancia neta por cada 10 ' + (e.directa ? 'cuentas' : 'evaluaciones') + ': <b>' + gan(dU.gan) + '</b> <span class="note">(recibes ' + $m(dU.rec) + ' − pagas ' + $m(dU.pag) + ')</span></div>';
       var igual = modoRk && ajusteRk === null && ajusteA === null;
       var nomPlan = modo === 'bal' ? 'Plan balanceado' : (modoRk ? 'Con tu barra' : 'Tu plan');
-      var h = '<h3>A · Matemática (moneda justa, 10,000 simulaciones)</h3>' +
-        '<div class="head">' + head + '</div>' +
+      sumA = { x: dU.x, cobran: dU.cobran, media: rU.media, p: rU.p_retiro, directa: e.directa };
+      pintarResumen();
+      var h = '<div class="head">' + head + '</div>' +
         '<div class="kpis">' +
         kpi('Promedio que deja cada fondeada', $m(rU.media), 'si cobra: ' + $m(rU.si_cobra),
           'Lo que te queda (ya con el split y las comisiones) por cada fondeada, en promedio, contando también las que se queman sin cobrar.') +
@@ -1291,6 +1316,8 @@
           : 'NQ de 1 minuto convertido a MNQ ($2 por punto por contrato); entra al precio de apertura de las 9:30 y sale exacto en el objetivo o el stop (sin comisiones ni deslizamiento). ') +
         'Dentro de cada vela de 1 minuto se supone el orden apertura → mínimo → máximo → cierre si la vela sube, y apertura → máximo → mínimo → cierre si baja. ' +
         'El día del retiro no se opera (igual que la matemática).' + (P.emb && !P.sinGrande ? ' Si el día grande cierra a las 16:00 sin tocar objetivo ni stop, al día siguiente se sigue buscando llegar a +' + $m(P.big) + '.' : '') + '</div></details>';
+      sumB = { neto: netoTot === null ? null : netoTot / n, rec: tot / n, cob: n ? cob / n : 0, n: n, NF: NF, costo: costoMes, dir: u.dir, patron: patron };
+      pintarResumen();
       el('B').innerHTML = h;
       el('B')._filas = filasB; el('B')._gan = gan; el('B')._uni = cfd ? ' lotes US100' : ' MNQ'; el('B')._gm = gm;
     }
@@ -1371,6 +1398,7 @@
     el('nf').addEventListener('input', pronto); el('nf').addEventListener('change', pronto);
     el('lotAuto').addEventListener('click', function () { lotesManual = false; pronto(); });
     el('irTam').addEventListener('click', function () {
+      el('tamF').open = true;
       var fs = el('tamFs'); if (fs.scrollIntoView) fs.scrollIntoView({ behavior: 'smooth', block: 'center' });
       var i = el('fcg').hidden ? el('cc') : el('cg'); setTimeout(function () { try { i.focus({ preventScroll: true }); } catch (e) { i.focus(); } }, 400);
     });
