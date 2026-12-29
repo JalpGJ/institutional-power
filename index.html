@@ -432,7 +432,7 @@
   #rkBody table.rku td.n .sub{display:block;white-space:nowrap;font-size:11px;color:var(--muted);margin-top:2px}
   #rkBody table.rku th:first-child,#rkBody table.rku td:first-child{min-width:0;width:30px;color:var(--muted);font-size:12px;text-align:center}
   #rkBody table.rku td:nth-child(2){min-width:210px;max-width:270px;padding-left:12px}
-  #rkBody table.rku td:nth-child(4){max-width:96px}
+  #rkBody table.rku td:nth-child(3){max-width:96px}
   #rkBody table.rku tbody tr:nth-child(even) td{background:rgba(255,255,255,.018)}
   #rkBody table.rku tbody tr:hover td{background:var(--accent-bg)}
   #rkBody table.rku tr.norent td{opacity:.6}
@@ -810,7 +810,6 @@ window.FIREBASE_CONFIG = {
 
   <!-- ===================== RANKING DE FIRMAS (dueño + invitado). Datos: users/{uid}/ranking/actual y shared/{token}-ranking ===================== -->
   <section class="panel" id="ranking">
-    <div class="rk-beta"><b>BETA · en desarrollo.</b> Esta página todavía no está completa: los números y las reglas se siguen revisando y pueden cambiar.</div>
     <div class="rk-intro">
       <h2>Ranking de firmas</h2>
       <p>Todas las cuentas de fondeo (futuros y CFD, en todos sus tamaños) en <b>un solo ranking</b>, ordenado por la <b>puntuación</b>: cuánto te devuelve cada $1 que pagas y cuánto dinero necesitas para aguantar hasta cobrar. Usa los filtros para ver solo lo que te interesa.</p>
@@ -1139,7 +1138,7 @@ function tab(id){
    RANKING DE FIRMAS (lo genera el análisis de empresas de fondeo; dueño: users/{uid}/ranking/actual · invitado: shared/{token}-ranking)
 ========================================================= */
 let rkModo="uni", rkData=null, rkSimCuenta=null;
-const rkF={q:"",mk:"",fz:"",dd:"",tam:"",firma:""}; let rkOrd={ci:2,asc:false};   // filtros y orden del ranking único (29-dic-2026)
+const rkF={q:"",mk:"",fz:"",dd:"",tam:"",firma:""}; let rkOrd={ci:3,asc:false};   // filtros y orden del ranking único (29-dic-2026)
 function rkSim(id){ rkSimCuenta=id; rkModo="sim"; renderRanking().then(()=>{ const s=document.getElementById("rkSw"); if(s) s.scrollIntoView({behavior:"smooth",block:"start"}); }); }   // botón 🧪 de cada cuenta del ranking
 async function renderRanking(){
   const $=s=>document.getElementById(s), body=$("rkBody");
@@ -1156,19 +1155,18 @@ async function renderRanking(){
 /* ---- Ranking único: futuros + CFD en una sola tabla (filas en ranking/tam y ranking/cfdt, las genera ranking_unico.py) ---- */
 const RKU_COLS=[["#",""],
   ["Cuenta","Toca el nombre para ver todas las reglas. Debajo: mercado, tamaño, fases de la evaluación y drawdown de la fondeada."],
-  ["Puntuación (1-10) ⓘ","Mitad por cada $1 que pagas y mitad por el capital para aguantar. Toca el número para ver el cálculo."],
   ["Precio hoy","Con el código vigente. /mes = se cobra cada mes hasta que pasas."],
-  ["Por cada $1 que pagas","Lo que vuelve en retiros por cada dólar que gastas en evaluaciones."],
-  ["Capital para aguantar (90%)","Lo que cuesta comprar evaluaciones una por una hasta tener 90% de probabilidad de cobrar al menos una vez."],
+  ["Puntuación (1-10)","El puesto de la cuenta entre todas: la mejor = 10, la del medio ≈ 5.5, la peor = 1."],
+  ["Generas por cada $1 que pagas","Lo que te llega en retiros (ya con el split de la firma) por cada dólar que gastas en evaluaciones."],
+  ["Capital para aguantar hasta el 1.er retiro","Lo que cuesta comprar evaluaciones una por una hasta casi asegurar que al menos una te dé un retiro."],
   ["Pasan de 10 evaluaciones","De 10 evaluaciones que compras, cuántas se pasan."],
   ["Retiran de 10 fondeadas","De 10 cuentas que ya pasaron, cuántas cobran al menos un retiro."],
-  ["Días hasta cobrar (total)","Días para pasar la evaluación + días en la fondeada hasta el 1.er retiro."],
+  ["Días hasta cobrar (evaluación + fondeada)","Días para pasar la evaluación + días en la fondeada hasta el 1.er retiro."],
   ["Días para pasar","Días operados en promedio para pasar la evaluación."],
   ["Días hasta el 1.er retiro","Días operados en la fondeada hasta el primer retiro (entre las que cobran)."],
   ["Dinero por fondeada","Lo que deja en promedio cada fondeada, ya con el split (cuenta también las que se queman sin cobrar)."],
-  ["Vida de la fondeada (días)","Días que opera la fondeada hasta quemarse o llegar al tope de retiros."],
-  ["Recibes por 10 evals","10 × (de 10 pasan) × dinero por fondeada."],
-  ["Ganancia neta por 10 evals","Lo que recibes menos lo que pagas por 10 evaluaciones."],
+  ["Vida de la fondeada (días)","Días que opera la fondeada en promedio hasta quemarse o llegar al tope de retiros."],
+  ["Ganancia neta por 10 evals","Lo que te llega en retiros (ya descontado lo que se queda la firma) menos lo que pagas por 10 evaluaciones."],
   ["Plan",""]];
 const RKU_FIL=[
   {k:"mk",lab:"Mercado",ops:[["","Todos"],["fut","Futuros"],["cfd","CFD"]],txt:"Futuros = NQ/MNQ por contratos. CFD = US100 y otros por lotes."},
@@ -1191,7 +1189,7 @@ function rkUni(body){
       +'<div class="rku-f"><label for="rkuTam">Tamaño</label><select id="rkuTam" data-k="tam"><option value="">Todos los tamaños</option>'+tams.map(t=>'<option value="'+t+'">'+kfmt(t)+' ('+cnt("tam",String(t))+')</option>').join("")+'</select><div class="sub">Tamaño de la cuenta (saldo inicial).</div></div>'
       +'<div class="rku-f"><label for="rkuFirma">Firma</label><select id="rkuFirma" data-k="firma"><option value="">Todas las firmas</option>'+firmas.map(f=>'<option value="'+esc(f)+'">'+esc(f)+' ('+cnt("firma",f)+')</option>').join("")+'</select><div class="sub">Solo las cuentas de una empresa.</div></div>'
       +'<div class="rku-cnt"><span id="rkuN"></span><button type="button" class="btn" id="rkuReset">Quitar filtros</button><span class="sub">Toca el título de una columna para ordenar por ella (otra vez = al revés).</span></div></div>'
-      +'<div class="card rku-tabla"><div class="table-wrap rku-wrap"><table class="rku"><thead><tr>'+RKU_COLS.map((c,i)=>'<th'+(i>1&&i<15?' class="n"':'')+(c[1]?' title="'+esc(c[1])+'"':'')+' data-ci="'+i+'">'+c[0]+'</th>').join("")+'</tr></thead><tbody></tbody></table></div></div>';
+      +'<div class="card rku-tabla"><div class="table-wrap rku-wrap"><table class="rku"><thead><tr>'+RKU_COLS.map((c,i)=>'<th'+(i>1&&i<14?' class="n"':'')+(c[1]?' title="'+esc(c[1])+'"':'')+' data-ci="'+i+'">'+c[0]+'</th>').join("")+'</tr></thead><tbody></tbody></table></div></div>';
     const tb=el.querySelector("tbody"); filas.forEach(r=>tb.appendChild(r));
     if(como){ const c=document.createElement("div"); c.className="card"; c.appendChild(como); el.insertBefore(c,el.querySelector(".rku-tabla")); }
     src.querySelectorAll("template").forEach(t=>el.appendChild(t));
@@ -1201,7 +1199,7 @@ function rkUni(body){
     el.querySelector("#rkuQ").addEventListener("input",e=>{ rkF.q=e.target.value; rkUniFiltrar(); });
     el.querySelector("#rkuReset").addEventListener("click",()=>{ Object.keys(rkF).forEach(k=>rkF[k]=""); el.querySelector("#rkuQ").value=""; el.querySelectorAll("select[data-k]").forEach(s=>s.value="");
       el.querySelectorAll(".rku-seg").forEach(g=>g.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.v===""))); rkUniFiltrar(); });
-    el.querySelectorAll("th[data-ci]").forEach(th=>{ const ci=+th.dataset.ci; if(ci===0||ci===15) return; th.style.cursor="pointer";
+    el.querySelectorAll("th[data-ci]").forEach(th=>{ const ci=+th.dataset.ci; if(ci===0||ci===14) return; th.style.cursor="pointer";
       th.addEventListener("click",()=>{ rkOrd=(rkOrd.ci===ci)?{ci,asc:!rkOrd.asc}:{ci,asc:ci===1}; rkUniOrdenar(); }); });
     rkUniOrdenar();
   }
