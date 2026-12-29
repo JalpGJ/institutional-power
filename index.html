@@ -872,7 +872,7 @@ window.FIREBASE_CONFIG = {
         <div class="it"><span class="sw" style="background:var(--card2)"></span>Fin de semana · sin operar</div>
         <div class="it"><span class="sw" style="background:var(--blue-bg)"></span>Feriado</div>
       </div>
-      <div class="foot">3 cuentas por semana · semana 1 compra · 2 venta · 3 venta · 4 compra. Los días hábiles toman el color de la tanda de su semana (verde compra / rojo venta), aunque ya hayan abierto sus 3 cuentas: esos días solo queda el día mínimo. Los días de transición de fin de mes (semana 4 → semana 1 del mes siguiente) van en compra, porque esos días también se hacen días mínimos en compra. Horarios en tu hora de Winnipeg (Hora Central, fija), <b>calculados automáticamente</b> desde las 9:20 (días mínimos) y 9:33 (hinchazón) hora de Nueva York: cuando Nueva York cambia de horario, estas horas se ajustan solas.</div>
+      <div class="foot">3 cuentas por semana · semana 1 compra · 2 venta · 3 venta · 4 compra. Los días hábiles toman el color de la tanda de su semana (verde compra / rojo venta), aunque ya hayan abierto sus 3 cuentas: esos días solo queda el día mínimo. Los días de transición de fin de mes (semana 4 → semana 1 del mes siguiente) van en compra, porque esos días también se hacen días mínimos en compra. Todos los horarios están en <b>hora de Nueva York</b>: 9:20 am días mínimos y 9:33 am hinchazón.</div>
     </div>
   </section>
 
@@ -2215,7 +2215,7 @@ const CUENTAS_SEM=3;
    Winnipeg quedó FIJO en UTC-5 (no cambia), así que convertimos de NY -> Winnipeg y se actualiza solo. */
 const NY_MIN={h:9,m:20}, NY_HINCH={h:9,m:33};   // horas en America/New_York (días mínimos / hinchazón)
 const WPG_OFFSET_MIN=-300;                        // Winnipeg fijo = UTC-5 (no cambia de horario)
-const ZONA_TXT="hora de Winnipeg (Hora Central, fija) · calculada desde Nueva York";
+const ZONA_TXT="hora de Nueva York";   // 29-dic-2026: Andrés quiere todo en hora NY
 function tzOffsetMin(date,tz){                    // offset (min) de una zona en un instante: localTime = UTC + offset
   try{
     const dtf=new Intl.DateTimeFormat("en-US",{timeZone:tz,hour12:false,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"});
@@ -2231,8 +2231,8 @@ function nyToWpg(y,m,d,t){                         // hora {h,m} de NY ese día 
   return {h:Math.floor(w/60), m:w%60};
 }
 function fmtHora12(h,mm){ const ap=h<12?"am":"pm"; let hh=h%12; if(hh===0)hh=12; return hh+":"+String(mm).padStart(2,"0")+" "+ap; }
-function horasDia(y,m,d){                          // horas de Winnipeg (largo y corto) para días mínimos e hinchazón ese día
-  const a=nyToWpg(y,m,d,NY_MIN), b=nyToWpg(y,m,d,NY_HINCH);
+function horasDia(y,m,d){                          // horas de Nueva York (largo y corto) para días mínimos e hinchazón
+  const a=NY_MIN, b=NY_HINCH;
   return { minLong:fmtHora12(a.h,a.m), minShort:a.h+":"+String(a.m).padStart(2,"0"),
            hinchLong:fmtHora12(b.h,b.m), hinchShort:b.h+":"+String(b.m).padStart(2,"0") };
 }
