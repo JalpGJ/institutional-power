@@ -409,6 +409,30 @@
   .rk-simb:hover{border-color:var(--accent);color:var(--accent)}
   .rk-dlg{box-sizing:border-box;width:min(640px,94vw);max-width:94vw;margin:auto;inset:0;position:fixed;overflow-wrap:anywhere;max-height:86vh;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:16px;padding:18px 20px}
   .rk-dlg::backdrop{background:rgba(0,0,0,.65)}
+  .rk-dlg.ancho{width:min(860px,96vw)} .rk-dlg .rk-hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+  /* ranking único (29-dic-2026): página ancha, filtros explicados y una sola tabla */
+  body.rk-ancho .app{max-width:none;padding-left:14px;padding-right:14px}
+  .rku-fil{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px 20px;align-items:start}
+  .rku-f>label{display:block;font-weight:700;font-size:13.5px;margin-bottom:5px}
+  .rku-f>.sub{font-size:12px;margin-top:5px;line-height:1.4}
+  .rku-seg{display:flex;flex-wrap:wrap;gap:6px}
+  .rku-seg button{background:var(--card2);color:var(--ink);border:1px solid var(--line2);border-radius:999px;padding:5px 12px;font-size:13px;cursor:pointer;min-height:32px}
+  .rku-seg button .sub{font-size:11px}
+  .rku-seg button.on{background:var(--accent-bg);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+  .rku-f select,.rku-f input{width:100%;box-sizing:border-box;min-height:36px;background:var(--card2);color:var(--ink);border:1px solid var(--line2);border-radius:10px;padding:6px 10px;font-size:14px}
+  .rku-cnt{grid-column:1/-1;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:14px;border-top:1px solid var(--line);padding-top:10px}
+  .rku-mk{font-size:11px;padding:1px 7px;border-radius:8px;font-weight:700}
+  .rku-mk.fut{background:var(--blue-bg);color:var(--blue-ink)} .rku-mk.cfd{background:var(--amber-bg);color:var(--amber)}
+  .rku-meta{margin-top:3px}
+  #rkBody table.rku{font-size:12.5px} #rkBody table.rku th,#rkBody table.rku td{padding:5px 5px}
+  #rkBody .rku-wrap{max-height:80vh}
+  #rkBody table.rku th{min-width:54px;max-width:92px}
+  #rkBody table.rku th:first-child,#rkBody table.rku td:first-child{min-width:0;width:26px}
+  #rkBody table.rku td.n{white-space:normal} #rkBody table.rku td.n .sub{display:block;white-space:nowrap}
+  #rkBody table.rku td:nth-child(2){min-width:200px;max-width:250px}
+  #rkBody table.rku td:nth-child(4){max-width:92px}
+  #rkBody table.rku tr.norent td{opacity:.72}
+  .rku-plan{white-space:nowrap;padding:5px 10px !important;font-size:12.5px !important}
   .rk-dlg h3{margin:0 0 4px}.rk-dlg ul{margin:4px 0 10px;padding-left:20px;line-height:1.55}.rk-dlg p{margin:10px 0 4px}
   .rk-dlg form{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px}
   .rk-dlg form a.btn{text-decoration:none;display:inline-flex;align-items:center}
@@ -733,9 +757,7 @@ window.FIREBASE_CONFIG = {
   <nav class="tabs" aria-label="Secciones">
     <button class="tab active" aria-current="page" data-tab="dash" onclick="tab('dash')"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg><span>Dashboard</span></button>
     <button class="tab" data-tab="retiros" onclick="tab('retiros')"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="6"/><path d="M8.5 13.5 7 22l5-3 5 3-1.5-8.5"/></svg><span>Retiros</span></button>
-    <button class="tab" data-tab="caja" onclick="tab('caja')"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg><span>Flujo de Caja</span></button>
     <button class="tab" data-tab="playbook" onclick="tab('playbook')"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span>Playbook</span></button>
-    <button class="tab" data-tab="sistema" onclick="tab('sistema')"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg><span>El Sistema</span></button>
     <button class="tab" data-tab="ranking" onclick="tab('ranking')"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg><span>Ranking de firmas</span></button>
     <button class="tab" data-tab="finanzas" onclick="tab('finanzas')"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Finanzas</span></button>
   </nav>
@@ -744,28 +766,15 @@ window.FIREBASE_CONFIG = {
   <section class="panel" id="ranking">
     <div class="rk-beta"><b>BETA · en desarrollo.</b> Esta página todavía no está completa: los números y las reglas se siguen revisando y pueden cambiar.</div>
     <div class="rk-intro">
-      <h2>¿Qué es el Ranking de firmas?</h2>
-      <p>Es una herramienta que compara automáticamente todas las cuentas de fondeo (futuros y CFD) y te dice <b>cuáles te devuelven más dinero por cada dólar que pagas</b>, necesitando <b>menos plata para aguantar</b> las rachas malas.</p>
+      <h2>Ranking de firmas</h2>
+      <p>Todas las cuentas de fondeo (futuros y CFD, en todos sus tamaños) en <b>un solo ranking</b>, ordenado por la <b>puntuación</b>: cuánto te devuelve cada $1 que pagas y cuánto dinero necesitas para aguantar hasta cobrar. Usa los filtros para ver solo lo que te interesa.</p>
       <details><summary>¿Cómo se puede calificar una cuenta sin mirar el mercado?</summary>
         <p>En una cuenta de fondeo <b>las reglas fijan el juego</b>: cuánto tienes que ganar, cuánto puedes perder, cuánto puedes retirar y cuándo. Si cada trade es como lanzar una moneda bien lanzada, la probabilidad de ganarlo la deciden tu objetivo y tu stop:</p>
         <ul><li>Stop $500 y objetivo $500 → ganas 1 de cada 2 veces.</li><li>Stop $500 y objetivo $1,000 → ganas 1 de cada 3 veces.</li></ul>
-        <p>Con eso y las reglas de cada cuenta se simula 10,000 veces cada una: cuántas de cada 10 se pasan, cuánto deja la fondeada en retiros y cuántas se queman. Así se mide <b>la cuenta</b>, no al trader. Una estrategia buena suma encima. Y en el 🧪 Simulador puedes comprobar que con el mercado real del Nasdaq los números salen muy parecidos.</p>
-      </details>
-      <details><summary>¿Qué vas a encontrar aquí?</summary>
-        <ul>
-          <li><b>Resumen:</b> las 3 mejores cuentas de cada pestaña.</li>
-          <li><b>Puntuación de 1 a 10:</b> mitad por cuánto te devuelve cada $1 y mitad por el <b>capital para aguantar</b> (lo que necesitas para comprar evaluaciones hasta tener 90% de probabilidad de cobrar al menos una vez). Más alta = multiplica más con menos plata.</li>
-          <li><b>Plan automático:</b> cada cuenta trae su plan paso a paso (objetivo y stop de cada día), el que deja más dinero según sus reglas. Toca <b>Ver plan</b>.</li>
-          <li><b>Reglas:</b> toca el nombre de una cuenta para ver todas sus reglas y el enlace a su página oficial.</li>
-          <li><b>🧪 Simulador:</b> prueba el plan con el mercado real del Nasdaq de los últimos 3 años.</li>
-          <li><b>Pestañas:</b> Futuros 50K · Futuros en todos los tamaños con precio · CFD · Mixto (todas juntas) · Parejas (cobertura entre dos firmas) · Plan semanal (10 evaluaciones por semana en 3 empresas) · Simulador · Empresas de fondeo (reglas de cada firma).</li>
-          <li><b>Objetivo de la fondeada:</b> mira cómo cambia todo si usas un objetivo más chico que el recomendado (75%, 50% o 30%).</li>
-        </ul>
+        <p>Con eso y las reglas de cada cuenta se simula 10,000 veces cada una: cuántas de cada 10 se pasan, cuánto deja la fondeada en retiros y cuántas se queman. Así se mide <b>la cuenta</b>, no al trader. En el 🧪 Simulador puedes comprobar que con el mercado real del Nasdaq los números salen muy parecidos.</p>
       </details>
     </div>
-    <div class="rk-sw" id="rkSw"><button data-m="futuros" class="on">Futuros 50K</button><button data-m="tam">Futuros: todos los tamaños + precio</button><button data-m="cfd">CFD</button><button data-m="mixto">Mixto (futuros + CFD)</button><button data-m="parejas">🤝 Parejas (cobertura)</button><button data-m="semanal">📅 Plan semanal</button><button data-m="sim">🧪 Simulador</button><button data-m="reglas">Empresas de fondeo</button></div>
-    <div class="rk-tp" id="rkTPbox"><label for="rkTP">Objetivo de la fondeada:</label> <select id="rkTP"><option value="">100% · el recomendado</option><option value="75">75% del recomendado</option><option value="50">50% del recomendado</option><option value="30">30% del recomendado</option></select><span class="sub"> · Cambia todo el ranking: mismo stop, objetivo más chico en cada trade de la fondeada.</span></div>
-    <div class="rk-buscar"><input id="rkBuscar" type="search" aria-label="Buscar firma o cuenta" placeholder="Buscar firma o cuenta (ej. Lucid, Apex, Flex)…" autocomplete="off"><span class="sub"> · Toca el título de una columna (ej. "Pasan de 10") para ordenar por ella.</span></div>
+    <div class="rk-sw" id="rkSw"><button data-m="uni" class="on">🏆 Ranking</button><button data-m="sim">🧪 Simulador</button><button data-m="reglas">Empresas de fondeo</button></div>
     <div class="sub" id="rkFecha"></div>
     <div id="rkBody"><div class="card"><div class="sub">Cargando…</div></div></div>
   </section>
@@ -1068,6 +1077,8 @@ function parseFecha(s){ const [y,m,d]=s.split("-").map(Number); return new Date(
 ========================================================= */
 function tab(id){
   if((id==="caja"||id==="finanzas")&&document.body.classList.contains("guest")) id="dash";   // invitado: sin Flujo de Caja ni Finanzas
+  if(id==="caja"||id==="sistema") id="dash";   // 29-dic-2026: Flujo de Caja y El Sistema ya no se muestran (El Sistema queda guardado en el código)
+  document.body.classList.toggle("rk-ancho",id==="ranking");   // el ranking usa todo el ancho de la pantalla
   document.querySelectorAll(".tab").forEach(t=>{ const on=t.dataset.tab===id; t.classList.toggle("active",on); if(on) t.setAttribute("aria-current","page"); else t.removeAttribute("aria-current"); });
   document.querySelectorAll(".panel").forEach(p=>p.classList.toggle("active",p.id===id));
   if(id==="dash") renderDash();
@@ -1081,7 +1092,8 @@ function tab(id){
 /* =========================================================
    RANKING DE FIRMAS (lo genera el análisis de empresas de fondeo; dueño: users/{uid}/ranking/actual · invitado: shared/{token}-ranking)
 ========================================================= */
-let rkModo="futuros", rkData=null, rkSimCuenta=null, rkTP="", rkTPData={};
+let rkModo="uni", rkData=null, rkSimCuenta=null;
+const rkF={q:"",mk:"",fz:"",dd:"",tam:"",firma:""}; let rkOrd={ci:2,asc:false};   // filtros y orden del ranking único (29-dic-2026)
 function rkSim(id){ rkSimCuenta=id; rkModo="sim"; renderRanking().then(()=>{ const s=document.getElementById("rkSw"); if(s) s.scrollIntoView({behavior:"smooth",block:"start"}); }); }   // botón 🧪 de cada cuenta del ranking
 async function renderRanking(){
   const $=s=>document.getElementById(s), body=$("rkBody");
@@ -1091,22 +1103,94 @@ async function renderRanking(){
   document.querySelectorAll("#rkSw button").forEach(b=>{ b.classList.toggle("on",b.dataset.m===rkModo); b.onclick=()=>{ rkModo=b.dataset.m; renderRanking(); }; });
   if(!rkData){ body.innerHTML='<div class="card"><div class="sub">Todavía no hay ranking publicado.</div></div>'; $("rkFecha").textContent=""; return; }
   $("rkFecha").textContent=rkData.fecha?("Actualizado: "+rkData.fecha):"";
-  { const bz=document.querySelector(".rk-buscar"); if(bz) bz.style.display=rkModo==="sim"?"none":""; }
-  { const tb=$("rkTPbox"), ts=$("rkTP"); if(tb) tb.style.display=(rkModo==="sim"||rkModo==="reglas"||rkModo==="parejas")?"none":"";
-    if(ts){ ts.value=rkTP; ts.onchange=()=>{ rkTP=ts.value; renderRanking(); }; } }
   if(rkModo==="sim"){ body.innerHTML='<div id="rkSim"></div>'; try{ if(!rkData.sim) rkData.sim=JSON.parse(rkData.sim_json); window.rkSimulador($("rkSim"),rkData.sim,{cuenta:rkSimCuenta}); rkSimCuenta=null; }catch(e){ body.innerHTML='<div class="card"><div class="sub">El simulador no está disponible ('+(e&&e.message||e)+').</div></div>'; } return; }
-  let src=rkData, aviso='';
-  if(rkTP && rkModo!=="reglas" && rkModo!=="parejas"){
-    if(!rkTPData[rkTP]){ body.innerHTML='<div class="card"><div class="sub">Cargando la versión al '+rkTP+'%…</div></div>';
-      try{ const o=IP.rankingTP?await IP.rankingTP(rkTP):null; if(o){ await rkUnzip(o); rkTPData[rkTP]=o; } }catch(e){ console.warn('ranking tp',e&&e.code||e); } }
-    if(rkTPData[rkTP]){ src=rkTPData[rkTP]; aviso='<div class="card rk-tpnote"><div class="note"><b>Versión: objetivo de la fondeada al '+rkTP+'% del recomendado.</b> Mismo plan y mismo stop que el ranking normal; '
-      +'cada trade que construye el retiro (incluido el día grande) apunta al '+rkTP+'% del objetivo recomendado, así que hacen falta más trades pero cada uno gana más seguido. '
-      +'Los días mínimos siguen pidiendo lo que exige la firma. La evaluación no cambia.</div></div>'; }
-    else aviso='<div class="card"><div class="sub">La versión al '+rkTP+'% todavía no está publicada; se muestra el ranking normal.</div></div>';
+  if(rkModo==="reglas"){ body.innerHTML=rkData.reglas_html||'<div class="card"><div class="sub">Sin datos para esta sección.</div></div>'; rkOrdenable(); return; }
+  rkUni(body);
+}
+/* ---- Ranking único: futuros + CFD en una sola tabla (filas en ranking/tam y ranking/cfdt, las genera ranking_unico.py) ---- */
+const RKU_COLS=[["#",""],
+  ["Cuenta","Toca el nombre para ver todas las reglas. Debajo: mercado, tamaño, fases de la evaluación y drawdown de la fondeada."],
+  ["Puntuación (1-10) ⓘ","Mitad por cada $1 que pagas y mitad por el capital para aguantar. Toca el número para ver el cálculo."],
+  ["Precio hoy","Con el código vigente. /mes = se cobra cada mes hasta que pasas."],
+  ["Por cada $1 que pagas","Lo que vuelve en retiros por cada dólar que gastas en evaluaciones."],
+  ["Capital para aguantar (90%)","Lo que cuesta comprar evaluaciones una por una hasta tener 90% de probabilidad de cobrar al menos una vez."],
+  ["Pasan de 10 evaluaciones","De 10 evaluaciones que compras, cuántas se pasan."],
+  ["Retiran de 10 fondeadas","De 10 cuentas que ya pasaron, cuántas cobran al menos un retiro."],
+  ["Días hasta cobrar (total)","Días para pasar la evaluación + días en la fondeada hasta el 1.er retiro."],
+  ["Días para pasar","Días operados en promedio para pasar la evaluación."],
+  ["Días hasta el 1.er retiro","Días operados en la fondeada hasta el primer retiro (entre las que cobran)."],
+  ["Dinero por fondeada","Lo que deja en promedio cada fondeada, ya con el split (cuenta también las que se queman sin cobrar)."],
+  ["Vida de la fondeada (días)","Días que opera la fondeada hasta quemarse o llegar al tope de retiros."],
+  ["Recibes por 10 evals","10 × (de 10 pasan) × dinero por fondeada."],
+  ["Ganancia neta por 10 evals","Lo que recibes menos lo que pagas por 10 evaluaciones."],
+  ["Plan",""]];
+const RKU_FIL=[
+  {k:"mk",lab:"Mercado",ops:[["","Todos"],["fut","Futuros"],["cfd","CFD"]],txt:"Futuros = NQ/MNQ por contratos. CFD = US100 y otros por lotes."},
+  {k:"fz",lab:"Evaluación",ops:[["","Todas"],["1","1 fase"],["2","2 fases"],["3","3 fases"],["d","Directa"]],txt:"Cuántas fases hay que pasar antes de la fondeada. Directa = se compra ya fondeada, sin evaluación."},
+  {k:"dd",lab:"Drawdown de la fondeada",ops:[["","Todos"],["eod","EOD"],["intra","Intradía"],["static","Estático"]],txt:"EOD: el piso sube solo con el saldo al cierre del día. Intradía: sube con el punto más alto, incluso dentro del trade (más difícil). Estático: el piso nunca sube."}];
+function rkUni(body){
+  if(!rkData._uni){
+    const T=(rkData.tam_html||"")+(rkData.cfd_html||"");
+    if(T.indexOf("rku-src")<0){ body.innerHTML='<div class="card"><div class="sub">El ranking nuevo todavía no está publicado.</div></div>'; return; }
+    const src=document.createElement("div"); src.innerHTML=T;
+    const filas=[...src.querySelectorAll("table.rku-src tr")], como=src.querySelector("#rku-como");
+    const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+    const cnt=(k,v)=>filas.filter(r=>r.dataset[k]===v).length;
+    const tams=[...new Set(filas.map(r=>+r.dataset.tam))].sort((a,b)=>a-b), firmas=[...new Set(filas.map(r=>r.dataset.firma))].sort((a,b)=>a.localeCompare(b,"es"));
+    const kfmt=t=>(t>=1000?(t/1000).toLocaleString("en-US")+"K":t);
+    const el=document.createElement("div"); el.className="rku-box";
+    el.innerHTML='<div class="card rku-fil">'
+      +'<div class="rku-f"><label for="rkuQ">Buscar</label><input id="rkuQ" type="search" autocomplete="off" placeholder="Firma o cuenta (ej. Lucid, FTMO, Flex)…"><div class="sub">Por nombre de la firma o de la cuenta (sin importar tildes ni mayúsculas).</div></div>'
+      +RKU_FIL.map(f=>'<div class="rku-f"><label>'+f.lab+'</label><div class="rku-seg" data-k="'+f.k+'">'+f.ops.map(o=>'<button type="button" data-v="'+o[0]+'"'+(o[0]===""?' class="on"':'')+'>'+o[1]+(o[0]?' <span class="sub">'+cnt(f.k,o[0])+'</span>':'')+'</button>').join("")+'</div><div class="sub">'+f.txt+'</div></div>').join("")
+      +'<div class="rku-f"><label for="rkuTam">Tamaño</label><select id="rkuTam" data-k="tam"><option value="">Todos los tamaños</option>'+tams.map(t=>'<option value="'+t+'">'+kfmt(t)+' ('+cnt("tam",String(t))+')</option>').join("")+'</select><div class="sub">Tamaño de la cuenta (saldo inicial).</div></div>'
+      +'<div class="rku-f"><label for="rkuFirma">Firma</label><select id="rkuFirma" data-k="firma"><option value="">Todas las firmas</option>'+firmas.map(f=>'<option value="'+esc(f)+'">'+esc(f)+' ('+cnt("firma",f)+')</option>').join("")+'</select><div class="sub">Solo las cuentas de una empresa.</div></div>'
+      +'<div class="rku-cnt"><span id="rkuN"></span><button type="button" class="btn" id="rkuReset">Quitar filtros</button><span class="sub">Toca el título de una columna para ordenar por ella (otra vez = al revés).</span></div></div>'
+      +'<div class="card rku-tabla"><div class="table-wrap rku-wrap"><table class="rku"><thead><tr>'+RKU_COLS.map((c,i)=>'<th'+(i>1&&i<15?' class="n"':'')+(c[1]?' title="'+esc(c[1])+'"':'')+' data-ci="'+i+'">'+c[0]+'</th>').join("")+'</tr></thead><tbody></tbody></table></div></div>';
+    const tb=el.querySelector("tbody"); filas.forEach(r=>tb.appendChild(r));
+    if(como){ const c=document.createElement("div"); c.className="card"; c.appendChild(como); el.insertBefore(c,el.querySelector(".rku-tabla")); }
+    src.querySelectorAll("template").forEach(t=>el.appendChild(t));
+    rkData._uni={el,filas,tb};
+    el.querySelectorAll(".rku-seg").forEach(g=>g.addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; rkF[g.dataset.k]=b.dataset.v; g.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b)); rkUniFiltrar(); }));
+    el.querySelectorAll("select[data-k]").forEach(s=>s.addEventListener("change",()=>{ rkF[s.dataset.k]=s.value; rkUniFiltrar(); }));
+    el.querySelector("#rkuQ").addEventListener("input",e=>{ rkF.q=e.target.value; rkUniFiltrar(); });
+    el.querySelector("#rkuReset").addEventListener("click",()=>{ Object.keys(rkF).forEach(k=>rkF[k]=""); el.querySelector("#rkuQ").value=""; el.querySelectorAll("select[data-k]").forEach(s=>s.value="");
+      el.querySelectorAll(".rku-seg").forEach(g=>g.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.v===""))); rkUniFiltrar(); });
+    el.querySelectorAll("th[data-ci]").forEach(th=>{ const ci=+th.dataset.ci; if(ci===0||ci===15) return; th.style.cursor="pointer";
+      th.addEventListener("click",()=>{ rkOrd=(rkOrd.ci===ci)?{ci,asc:!rkOrd.asc}:{ci,asc:ci===1}; rkUniOrdenar(); }); });
+    rkUniOrdenar();
   }
-  body.innerHTML=aviso+(({cfd:src.cfd_html,reglas:rkData.reglas_html,mixto:src.mix_html,tam:src.tam_html,parejas:rkData.par_html,semanal:rkData.sem_html}[rkModo]||(rkModo==="futuros"?src.fut_html:""))||'<div class="card"><div class="sub">Sin datos para esta sección.</div></div>');
-  const q=$("rkBuscar"); q.oninput=rkFiltrar; rkFiltrar();
-  rkOrdenable();
+  body.innerHTML=""; body.appendChild(rkData._uni.el); rkUniFiltrar();
+}
+function rkUniOrdenar(){
+  const U=rkData&&rkData._uni; if(!U) return; const {ci,asc}=rkOrd;
+  const val=r=>{ if(ci===1) return null; const c=r.cells[ci]; const v=c&&c.dataset.v; return v===""||v==null?null:parseFloat(v); };
+  U.filas.sort((a,b)=>{
+    if(ci===1){ const r=(a.cells[1].textContent||"").trim().localeCompare((b.cells[1].textContent||"").trim(),"es",{numeric:true}); return asc?r:-r; }
+    const x=val(a), y=val(b); if(x===null||y===null) return x===y?0:(x===null?1:-1);
+    if(x!==y) return asc?x-y:y-x;
+    const px=parseFloat(a.cells[4].dataset.v||0), py=parseFloat(b.cells[4].dataset.v||0); return py-px;   // empate: más por cada $1 primero
+  });
+  U.filas.forEach(r=>U.tb.appendChild(r));
+  U.el.querySelectorAll("th[data-ci]").forEach(th=>{ th.textContent=th.textContent.replace(/ [▲▼]$/,""); if(+th.dataset.ci===ci) th.textContent+=asc?" ▲":" ▼"; });
+  rkUniFiltrar();
+}
+function rkUniFiltrar(){
+  const U=rkData&&rkData._uni; if(!U) return;
+  const norm=t=>(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  const q=norm(rkF.q.trim()); let n=0;
+  U.filas.forEach(r=>{ const d=r.dataset;
+    const ok=(!rkF.mk||d.mk===rkF.mk)&&(!rkF.fz||d.fz===rkF.fz)&&(!rkF.dd||d.dd===rkF.dd)&&(!rkF.tam||d.tam===rkF.tam)&&(!rkF.firma||d.firma===rkF.firma)&&(!q||norm(r.cells[1].textContent).includes(q));
+    r.style.display=ok?"":"none"; if(ok){ n++; r.cells[0].textContent=n; } });
+  const s=U.el.querySelector("#rkuN"); if(s) s.innerHTML='Mostrando <b>'+n+'</b> de '+U.filas.length+' cuentas';
+}
+function rkPlan(id){ const t=document.getElementById("rp-"+id); if(t) rkCard(t.innerHTML,"",true); }   // "Ver plan": tarjeta encima de la página
+function rkCard(inner,botones,ancho){
+  let d=document.getElementById("rkDlg");
+  if(!d){ d=document.createElement("dialog"); d.id="rkDlg"; d.className="rk-dlg"; d.setAttribute("aria-label","Detalle de la cuenta"); document.body.appendChild(d);
+    d.addEventListener("click",e=>{ if(e.target===d) d.close(); }); }
+  d.classList.toggle("ancho",!!ancho);
+  d.innerHTML='<div class="rk-dlg-in">'+inner+'</div><form method="dialog" class="rk-dlg-bt">'+(botones||"")+'<button class="btn accent">Cerrar</button></form>';
+  d.showModal(); d.scrollTop=0; requestAnimationFrame(()=>{ d.scrollTop=0; });
 }
 async function rkUnzip(o){   // el ranking se publica comprimido (campo_gz = gzip+base64) por el límite de 1 MB de Firestore
   if(!o) return;
@@ -1119,13 +1203,9 @@ async function rkUnzip(o){   // el ranking se publica comprimido (campo_gz = gzi
 }
 function rkReg(id){         // tarjeta con las reglas de la cuenta (las plantillas vienen dentro del ranking)
   const t=document.getElementById("rr-"+id); if(!t) return;
-  let d=document.getElementById("rkDlg");
-  if(!d){ d=document.createElement("dialog"); d.id="rkDlg"; d.className="rk-dlg"; d.setAttribute("aria-label","Reglas de la cuenta"); document.body.appendChild(d);
-    d.addEventListener("click",e=>{ if(e.target===d) d.close(); }); }
   const uEl=t.content?t.content.querySelector("[data-url]"):null, u=uEl?uEl.getAttribute("data-url"):"";
   const ir=/^https:\/\//.test(u)?'<a class="btn" href="'+u.replace(/"/g,"&quot;")+'" target="_blank" rel="noopener noreferrer">Ir a página oficial ↗</a>':'';
-  d.innerHTML='<div class="rk-dlg-in">'+t.innerHTML+'</div><form method="dialog" class="rk-dlg-bt">'+ir+'<button class="btn accent">Cerrar</button></form>';
-  d.showModal(); d.scrollTop=0; requestAnimationFrame(()=>{ d.scrollTop=0; });
+  rkCard(t.innerHTML,ir,false);
 }
 function rkOrdenable(){   // clic en el título de una columna = ordenar la tabla por esa columna (2.º clic invierte)
   // número de la celda: "−$355" es negativo; "—", "❓" y vacío no tienen número (van al final)
@@ -1152,14 +1232,6 @@ function rkOrdenable(){   // clic en el título de una columna = ordenar la tabl
     });
   });
 }
-function rkFiltrar(){      // buscador: deja solo las filas cuya cuenta/firma contiene el texto (sin tildes ni mayúsculas)
-  const norm=t=>(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
-  const q=norm(document.getElementById("rkBuscar").value.trim());
-  document.querySelectorAll("#rkBody table").forEach(tb=>{
-    tb.querySelectorAll("tr").forEach((tr,i)=>{ if(i===0||tr.querySelector("th")) return; const c=tr.cells[1]||tr.cells[0]; tr.style.display=!q||norm(c.textContent).includes(q)||norm(tr.cells[0].textContent).includes(q)?"":"none"; });
-  });
-}
-
 /* =========================================================
    FINANZAS PERSONALES (solo dueño con sesión; datos en users/{uid}/finanzas/actual)
 ========================================================= */
