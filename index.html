@@ -494,7 +494,25 @@
   .rp-nota{font-size:12.5px;line-height:1.6;color:var(--muted);background:var(--card);border-left:3px solid var(--line2);border-radius:8px;padding:9px 12px;margin:8px 0}
   .rp-nota b{color:var(--ink)}
   .rk-dlg h3{margin:0 0 4px}.rk-dlg ul{margin:4px 0 10px;padding-left:20px;line-height:1.55}.rk-dlg p{margin:10px 0 4px}
-  .rk-dlg form{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px}
+  /* 29-dic-2026: tarjeta de reglas estilo página de prop firm */
+  .rr-cab{padding:4px 2px 14px;border-bottom:1px solid var(--line);margin-bottom:6px}
+  .rr-nom{font-size:15px;font-weight:600;color:var(--muted);padding-right:28px}
+  .rr-k{font-size:12.5px;color:var(--muted);margin-top:10px}
+  .rr-tam{font-size:40px;font-weight:800;line-height:1.05;letter-spacing:-.5px}
+  .rr-precio{margin-top:4px;font-size:15px}.rr-precio b{font-size:20px;color:var(--accent-ink,var(--accent))}.rr-precio s{color:var(--muted);margin-left:6px}
+  .rr-cod{display:inline-block;margin-left:8px;font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid var(--line2);color:var(--muted)}
+  .rr-anti{display:inline-block;margin-top:10px;font-size:12.5px;padding:3px 10px;border-radius:999px;background:var(--amber-bg,rgba(245,158,11,.12));color:var(--amber,#f59e0b);border:1px solid rgba(245,158,11,.35)}
+  .rr-sec{margin-top:14px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card2)}
+  .rr-st{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);padding:10px 14px;border-bottom:1px solid var(--line)}
+  .rr-row{display:grid;grid-template-columns:26px 1fr auto;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+  .rr-row:last-child{border-bottom:0}
+  .rr-ic{font-size:15px;text-align:center;opacity:.85}
+  .rr-lab{font-size:13.5px;color:var(--muted)}
+  .rr-val{text-align:right;font-weight:500;font-size:14px;max-width:280px}.rr-val b{font-weight:800;font-size:15.5px}
+  .rr-val small{display:block;font-weight:400;font-size:11.5px;color:var(--muted);margin-top:2px}
+  .rr-full{grid-template-columns:26px 1fr}.rr-full span:last-child{font-size:13.5px;color:var(--muted);font-weight:400}.rr-full b{color:var(--ink)}
+  .rr-mas{margin-top:12px}.rr-mas summary{cursor:pointer;color:var(--accent-ink,var(--accent));font-size:13.5px}
+  @media (max-width:520px){.rr-row{grid-template-columns:22px 1fr}.rr-val{grid-column:2;text-align:left;max-width:none}.rr-tam{font-size:34px}}  .rk-dlg form{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px}
   .rk-dlg form a.btn{text-decoration:none;display:inline-flex;align-items:center}
   ol.rk-pasos{margin:4px 0 6px;padding-left:20px;line-height:1.55}
   hr.rk-hr{border:0;border-top:1px solid var(--line);margin:10px 0}
