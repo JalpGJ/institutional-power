@@ -1205,7 +1205,7 @@ const RKU_FIL=[
   {k:"mk",lab:"Mercado",ops:[["","Todos"],["fut","Futuros"],["cfd","CFD"]],txt:"Futuros = NQ/MNQ por contratos. CFD = US100 y otros por lotes."},
   {k:"fz",lab:"Evaluación",ops:[["","Todas"],["1","1 fase"],["2","2 fases"],["3","3 fases"],["d","Directa"]],txt:"Cuántas fases hay que pasar antes de la fondeada. Directa = se compra ya fondeada, sin evaluación."},
   {k:"dd",lab:"Drawdown de la fondeada",ops:[["","Todos"],["eod","EOD"],["intra","Intradía"],["static","Estático"]],txt:"EOD: el piso sube solo con el saldo al cierre del día. Intradía: sube con el punto más alto, incluso dentro del trade (más difícil). Estático: el piso nunca sube."},
-  {k:"tp",lab:"Tipo de fondeada",ops:[["","Todas"],["g","🎯 Día grande"],["c","🪜 Días chicos"]],txt:"Según la estrategia sugerida. Día grande: todo depende de un día grande (cobran pocas, pero dejan mucho). Días chicos: sube de a poco (cobran más cuentas y más rápido)."}];
+  {k:"tp",lab:"Tipo de fondeada",ops:[["","Todas"],["g","🎯 Día grande"],["c","🪜 Días chicos"]],txt:"Según la estrategia sugerida. Día grande: el plan tiene un día con objetivo igual o mayor que todo el drawdown (cobran pocas, pero dejan mucho). Días chicos: sube de a poco (cobran más cuentas y más rápido)."}];
 function rkUni(body){
   if(!rkData._uni){
     const T=(rkData.tam_html||"")+(rkData.cfd_html||"");
