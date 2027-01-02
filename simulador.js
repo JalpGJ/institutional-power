@@ -737,12 +737,12 @@
       '<button type="button" role="radio" data-dir="v" aria-checked="false"' + (hayVentas ? '' : ' disabled') + '>Ventas</button>' +
       '<button type="button" role="radio" data-dir="a" aria-checked="false"' + (hayVentas ? '' : ' disabled') + '>Al azar (moneda)</button></div>' +
       '<div class="hint">Ojo: de 2023 a 2026 el Nasdaq subió mucho, así que las compras salen mejor que la matemática. Prueba “Ventas” o “Al azar” para ver el otro lado.</div>' +
-      '<details class="rks-fold" id="' + id('tamF') + '"><summary>Cambiar contratos y fondeadas por mes</summary><fieldset id="' + id('tamFs') + '"><legend>Tamaño de la posición</legend>' +
+      '<details class="rks-fold" id="' + id('tamF') + '"><summary>Cambiar contratos y evaluaciones por mes</summary><fieldset id="' + id('tamFs') + '"><legend>Tamaño de la posición</legend>' +
       '<div class="hint" style="margin:0 0 8px">La matemática es en dólares: esto solo cambia el mercado real (cuántos puntos son tu objetivo y tu stop).</div>' +
       '<div class="rks-row">' +
       '<div class="rks-f" id="' + id('fcg') + '"><label for="' + id('cg') + '" id="' + id('cgl') + '">Contratos MNQ</label><input type="number" inputmode="numeric" min="1" step="1" id="' + id('cg') + '" value="10"><span class="pts" id="' + id('cgp') + '"></span></div>' +
       '<div class="rks-f" id="' + id('fcc') + '"><label for="' + id('cc') + '" id="' + id('ccl') + '">Contratos MNQ</label><input type="number" inputmode="numeric" min="1" step="1" id="' + id('cc') + '" value="5"><span class="pts" id="' + id('ccp') + '"></span></div>' +
-      '<div class="rks-f"><label for="' + id('nf') + '">Fondeadas nuevas por mes</label><input type="number" inputmode="numeric" min="1" step="1" id="' + id('nf') + '" value="3"><span class="pts" id="' + id('nfeq') + '"></span></div>' +
+      '<div class="rks-f"><label for="' + id('nf') + '">Evaluaciones por mes (lote)</label><input type="number" inputmode="numeric" min="1" step="1" id="' + id('nf') + '" value="10"><span class="pts" id="' + id('nfeq') + '"></span></div>' +
       '</div><div class="hint" id="' + id('uni') + '"></div>' +
       '<button type="button" class="btn2 sm" id="' + id('lotAuto') + '" style="margin-top:8px" hidden>Volver a los lotes automáticos (~100 puntos de stop)</button></fieldset></details>' +
       '<details class="rks-fold"><summary>Ver mes por mes en el Nasdaq real</summary><div id="' + id('B') + '"></div></details></div>' +
@@ -835,7 +835,7 @@
       return Object.assign(camposPlan(), {
         cGrande: cfd ? lotes(g('cg'), 1) : Math.max(1, Math.round(g('cg') || 10)),
         cChico: cfd ? lotes(g('cc'), 1) : Math.max(1, Math.round(g('cc') || 5)),
-        nf: Math.max(1, Math.round(g('nf') || 3)), ppu: cfd ? 1 : 2, dir: dir });
+        nf: Math.max(1, Math.round(g('nf') || 10)), ppu: cfd ? 1 : 2, dir: dir });
     }
 
     /* tipo de contrato segun la cuenta: futuros = contratos MNQ ($2/punto), CFD = lotes de US100 ($1/punto por lote).
@@ -1152,7 +1152,7 @@
       var pn = function (v) { return v === null || v === undefined ? '—' : '<span class="' + (v >= 0 ? 'pos' : 'neg') + '">' + $m(v) + '</span>'; };
       if (sumB) {
         var dirT = sumB.dir === 'c' ? 'comprando' : (sumB.dir === 'v' ? 'vendiendo' : 'compra o venta al azar');
-        k += big('Ganancia neta por mes', pn(sumB.neto), 'Nasdaq real, ' + (periodo === 3 ? 'últimos 3 años' : 'último año') + ', ' + dirT + ', ' + sumB.NF + ' fondeada' + (sumB.NF > 1 ? 's' : '') + ' nueva' + (sumB.NF > 1 ? 's' : '') + ' al mes');
+        k += big('Ganancia neta por mes', pn(sumB.neto), 'Nasdaq real, ' + (periodo === 3 ? 'últimos 3 años' : 'último año') + ', ' + dirT + ', ' + sumB.NF + ' fondeada' + (sumB.NF !== '1' ? 's' : '') + ' nueva' + (sumB.NF !== '1' ? 's' : '') + ' al mes');
         k += big('Meses en que cobraste', Math.round(100 * sumB.cob) + '%', 'de ' + sumB.n + ' meses');
       }
       if (sumA) {
@@ -1242,12 +1242,17 @@
       var P = planActivo(e, F, u);
       var lista = periodo === 3 ? arranques.slice(-36) : arranques.slice(-12);
       var c = costoCuenta(e);
-      var NF = u.nf;
-      var evalsMes = e.directa ? NF : NF / e.P;                       // evaluaciones que hay que comprar (promedio) para tener NF fondeadas
+      // 2-ene-2027 (Andrés): el campo es de EVALUACIONES por mes (se carga solo con el lote del ranking para recuperar
+      // la inversión); las fondeadas de cada mes = evaluaciones × probabilidad de pasar (promedio matemático)
+      var evalsMes = u.nf;
+      var NF = e.directa ? evalsMes : evalsMes * e.P;
+      var NFt = f1(NF).replace(/\.0$/, '');
       var costoMes = c ? evalsMes * c.porEval + NF * c.activ : null;
-      el('nfeq').innerHTML = e.directa
-        ? '= ' + NF + ' cuenta' + (NF > 1 ? 's' : '') + ' directa' + (NF > 1 ? 's' : '') + ' al mes' + (costoMes === null ? '' : ' (' + $m(costoMes) + ')')
-        : '= unas ' + f1(evalsMes) + ' evaluaciones al mes' + (costoMes === null ? ' (sin precio verificado)' : ' (' + $m(costoMes) + ')');
+      el('nfeq').innerHTML = (e.directa
+        ? '= ' + NFt + ' cuenta' + (NF > 1 ? 's' : '') + ' directa' + (NF > 1 ? 's' : '') + ' al mes' + (costoMes === null ? '' : ' (' + $m(costoMes) + ')')
+        : '= unas ' + NFt + ' fondeadas al mes' + (costoMes === null ? ' (sin precio verificado)' : ' (' + $m(costoMes) + ')'))
+        + (e.nrec > 0 ? '<br><span class="note">El ranking dice que con ' + e.nrec + ' evaluaciones recuperas la inversión (90%).</span>'
+          : (e.nrec === -1 ? '<br><span class="note">El ranking dice que esta cuenta nunca recupera la inversión.</span>' : ''));
       var filasB = [];
       var grande = P.emb && !P.sinGrande;
       var filas = [], tot = 0, cob = 0, mejor = null, peor = null, totPagos = 0, quem = 0, vivas = 0, hin = 0, cerr = 0;
@@ -1273,26 +1278,26 @@
           ' meses las fondeadas se queman sin cobrar y solo pierdes lo que costaron las evaluaciones; en ' + grandes + ' mes' + (grandes > 1 ? 'es' : '') + ' cobran mucho y eso paga los demás.' +
           (modo === 'rk' ? ' Si quieres retirar más seguido, prueba el <b>Plan balanceado</b> (arriba).' : '') + '</div>'
         : '';
-      var h = '<div class="note" style="margin-top:12px">Cada mes, el primer día de trading arrancan <b>' + NF + ' fondeada' + (NF > 1 ? 's' : '') + '</b> (las evaluaciones ya están pasadas). ' + dirTxt + ', 1 trade por día a la apertura de las 9:30 (hora de Nueva York), mismo plan. ' +
+      var h = '<div class="note" style="margin-top:12px">Cada mes, el primer día de trading arrancan <b>' + NFt + ' fondeada' + (NF > 1 ? 's' : '') + '</b> (las evaluaciones ya están pasadas). ' + dirTxt + ', 1 trade por día a la apertura de las 9:30 (hora de Nueva York), mismo plan. ' +
         'Las cuentas siguen de un mes a otro hasta quemarse, llegar al máximo de retiros o acabarse los datos (' + fechaTxt(dias[dias.length - 1].f) + ').' +
         (gm ? ' ' + esc(gmaxTxt(F)) + (gm.tipo === 'cierra' ? ' Aquí se toma el pago y la cuenta termina.' : (gm.tipo === 'tope' ? ' Aquí el día se recorta a ' + $m(gm.v) + '.' : ' Aquí solo se marca ese día.')) : '') + '</div>' +
         patron +
         '<div class="kpis">' +
-        kpi('Recibido total (' + n + ' meses × ' + NF + ' fondeada' + (NF > 1 ? 's' : '') + ')', $m(tot), totPagos * NF + ' retiros en total', 'Todo lo que te habrían pagado (ya con el split) las fondeadas que arrancaron en esos meses.') +
-        kpi('Recibido por mes', '<span class="pos">' + $m(tot / n) + '</span>', 'promedio de cada grupo de ' + NF + ' fondeada' + (NF > 1 ? 's' : ''), 'Recibido total ÷ número de meses.') +
+        kpi('Recibido total (' + n + ' meses × ' + NFt + ' fondeada' + (NF > 1 ? 's' : '') + ')', $m(tot), f1(totPagos * NF) + ' retiros en total', 'Todo lo que te habrían pagado (ya con el split) las fondeadas que arrancaron en esos meses.') +
+        kpi('Recibido por mes', '<span class="pos">' + $m(tot / n) + '</span>', 'promedio de cada grupo de ' + NFt + ' fondeada' + (NF > 1 ? 's' : ''), 'Recibido total ÷ número de meses.') +
         kpi('Costo de las evaluaciones por mes', costoMes === null ? '—' : '<span class="neg">' + $m(costoMes) + '</span>',
           costoMes === null ? 'sin precio verificado' : (e.directa ? NF + ' cuenta' + (NF > 1 ? 's' : '') + ' directa' + (NF > 1 ? 's' : '') : 'unas ' + f1(evalsMes) + ' evaluaciones') +
-          (c && c.activ ? ' + ' + NF + ' activaci' + (NF > 1 ? 'ones' : 'ón') : '') + ' para tener ' + NF + ' fondeada' + (NF > 1 ? 's' : ''), 'Lo que cuesta en promedio conseguir esas fondeadas cada mes (las evaluaciones que no pasan también se pagan).') +
+          (c && c.activ ? ' + ' + NFt + ' activaci' + (NF > 1 ? 'ones' : 'ón') : '') + ' para tener ' + NFt + ' fondeada' + (NF > 1 ? 's' : ''), 'Lo que cuesta en promedio conseguir esas fondeadas cada mes (las evaluaciones que no pasan también se pagan).') +
         kpi('NETO total', gan(netoTot), costoTot === null ? 'sin precio verificado' : 'recibido − costo de conseguir las fondeadas (' + $m(costoTot) + ')', 'Recibido total menos lo que costaron todas las evaluaciones.') +
         kpi('NETO por mes', gan(netoTot === null ? null : netoTot / n), costoMes === null ? '' : 'costo por mes: ' + $m(costoMes), 'NETO total ÷ número de meses.') +
         kpi('Mejor tanda / peor tanda', $m(mejor.rec10) + ' / ' + $m(peor.rec10), mesTxt(mejor.ym) + ' / ' + mesTxt(peor.ym), 'Lo que recibieron las fondeadas que arrancaron en el mejor y en el peor mes (aunque hayan vivido varios meses).') +
         kpi('Cuentas que cobraron al menos 1 vez', Math.round(100 * cob / n) + '%', (grande ? 'ganaron el día grande: ' + Math.round(100 * hin / n) + '% · ' : '') + 'quemadas ' + Math.round(100 * quem / n) + '% · siguen vivas ' + Math.round(100 * vivas / n) + '%' + (cerr ? ' · cerradas por el día máximo ' + Math.round(100 * cerr / n) + '%' : ''),
           'De las tandas de fondeadas (una por mes), en cuántas se cobró al menos un retiro.') +
         '</div>' +
-        '<div class="hint" style="margin-top:8px"><b>Costo de conseguir ' + NF + ' fondeada' + (NF > 1 ? 's' : '') + ' en un mes</b> = ' + NF + ' × precio' + (c && c.meses > 1 ? ' × ' + c.meses + ' meses' : '') + ' ÷ ' + (e.directa ? '1 (directa)' : 'probabilidad de pasar (' + f1(100 * e.P) + '%)') +
-        (c && c.activ ? ' + ' + NF + ' × activación' : '') + (costoMes === null ? ' (sin precio)' : ' = ' + $m(costoMes)) + '. Equivale a comprar unas ' + f1(evalsMes) + ' evaluaciones al mes (promedio matemático).' +
-        (NF > 1 ? ' Las ' + NF + ' fondeadas de cada mes hacen los mismos trades (es el mismo mercado): el resultado es ' + NF + ' × una cuenta.' : '') + '</div>' +
-        '<div class="table-wrap"><table class="rks-ancha"><tr><th>Arranca</th><th>¿Cobraron?</th><th class="n">Retiros</th><th class="n">Recibido (' + NF + ' cuenta' + (NF > 1 ? 's' : '') + ')</th><th class="n">Neto de esa tanda</th><th class="n">Días que vivió</th><th>Cómo terminó</th></tr>';
+        '<div class="hint" style="margin-top:8px"><b>Costo de conseguir ' + NFt + ' fondeada' + (NF > 1 ? 's' : '') + ' en un mes</b> = ' + NFt + ' × precio' + (c && c.meses > 1 ? ' × ' + c.meses + ' meses' : '') + ' ÷ ' + (e.directa ? '1 (directa)' : 'probabilidad de pasar (' + f1(100 * e.P) + '%)') +
+        (c && c.activ ? ' + ' + NFt + ' × activación' : '') + (costoMes === null ? ' (sin precio)' : ' = ' + $m(costoMes)) + '. Equivale a comprar unas ' + f1(evalsMes) + ' evaluaciones al mes (promedio matemático).' +
+        (NF > 1 ? ' Las ' + NFt + ' fondeadas de cada mes hacen los mismos trades (es el mismo mercado): el resultado es ' + NFt + ' × una cuenta.' : '') + '</div>' +
+        '<div class="table-wrap"><table class="rks-ancha"><tr><th>Arranca</th><th>¿Cobraron?</th><th class="n">Retiros</th><th class="n">Recibido (' + NFt + ' cuenta' + (NF > 1 ? 's' : '') + ')</th><th class="n">Neto de esa tanda</th><th class="n">Días que vivió</th><th>Cómo terminó</th></tr>';
       filas.forEach(function (fi) {
         var r = fi.r;
         var est = r.estado === 'quemada' ? '<span class="tag q">quemada</span>' : (r.estado === 'sigue viva' ? '<span class="tag v">sigue viva</span>'
@@ -1310,13 +1315,13 @@
         '<details style="margin-top:6px"><summary>Cómo se simula el mercado real</summary><div class="note">' +
         'Sale en el objetivo, en el stop, en el piso del drawdown (en las intradía, con el pico real del trade) o al cierre de las 16:00. ' +
         (u.dir === 'v' ? 'Ventas: el mismo camino del precio visto al revés (gana si baja). ' : (u.dir === 'a' ? 'Al azar: cada día se tira una moneda (fija para ese día) para comprar o vender. ' : '')) +
-        (NF > 1 ? 'Las ' + NF + ' cuentas de un mes hacen los mismos trades (es el mismo mercado), así que el resultado es <b>' + NF + ' × una cuenta</b>. ' : '') + (cfd
+        (NF > 1 ? 'Las ' + NFt + ' cuentas de un mes hacen los mismos trades (es el mismo mercado), así que el resultado es <b>' + NFt + ' × una cuenta</b>. ' : '') + (cfd
           ? 'Cuenta CFD operada en el US100 (el CFD del Nasdaq 100), simulado con el NQ de 1 minuto porque el US100 sigue al Nasdaq 100 (puede haber pequeñas diferencias de precio, spread y horario frente al futuro); ' +
             '1 lote = $1 por punto (lotes con decimales, de 0.01 en 0.01). Revisa en tu plataforma cuánto vale el lote del US100 en tu firma (el tamaño del contrato cambia entre brokers); entra al precio de apertura de las 9:30 y sale exacto en el objetivo o el stop (sin comisiones, spread, swap ni deslizamiento). '
           : 'NQ de 1 minuto convertido a MNQ ($2 por punto por contrato); entra al precio de apertura de las 9:30 y sale exacto en el objetivo o el stop (sin comisiones ni deslizamiento). ') +
         'Dentro de cada vela de 1 minuto se supone el orden apertura → mínimo → máximo → cierre si la vela sube, y apertura → máximo → mínimo → cierre si baja. ' +
         'El día del retiro no se opera (igual que la matemática).' + (P.emb && !P.sinGrande ? ' Si el día grande cierra a las 16:00 sin tocar objetivo ni stop, al día siguiente se sigue buscando llegar a +' + $m(P.big) + '.' : '') + '</div></details>';
-      sumB = { neto: netoTot === null ? null : netoTot / n, rec: tot / n, cob: n ? cob / n : 0, n: n, NF: NF, costo: costoMes, dir: u.dir, patron: patron };
+      sumB = { neto: netoTot === null ? null : netoTot / n, rec: tot / n, cob: n ? cob / n : 0, n: n, NF: NFt, costo: costoMes, dir: u.dir, patron: patron };
       pintarResumen();
       el('B').innerHTML = h;
       el('B')._filas = filasB; el('B')._gan = gan; el('B')._uni = cfd ? ' lotes US100' : ' MNQ'; el('B')._gm = gm;
@@ -1368,6 +1373,7 @@
       infoCuenta(c.e, c.F);
       if (!c.b) ponerModo('yo');
       cargarPlan(c);                          // "mi propio plan": el guardado de ESTA cuenta, o su plan del ranking (nunca el de la cuenta anterior)
+      if (c.e.nrec > 0) el('nf').value = c.e.nrec;   // 2-ene-2027: el lote del ranking para recuperar la inversión (90%)
       if (modo === 'bal') aplicarBalanceado(c);
       lsSet('cuenta', c.e.id);
       ponerBarras(); pronto();
