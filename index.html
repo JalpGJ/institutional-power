@@ -1192,7 +1192,6 @@ const RKU_COLS=[["#",""],
   ["Índice Alfa (1-10)","Junta tres cosas con el mismo peso: cuánto generas por cada $1, el capital para aguantar hasta el 1.er retiro y los días hasta cobrar (evaluación + fondeada). La mejor = 10, la peor = 1."],
   ["Generas por cada $1 que pagas","Lo que te llega en retiros (ya con el split de la firma) por cada dólar que gastas en evaluaciones."],
   ["Capital para aguantar hasta el 1.er retiro","Lo que cuesta comprar evaluaciones una por una hasta casi asegurar que al menos una te dé un retiro."],
-  ["Costo promedio hasta el 1.er retiro (+1 de colchón)","Cuántas evaluaciones se necesitan en promedio para llegar al primer retiro, más 1 de colchón, por lo que cuesta cada una. Es menos que el capital para aguantar, que busca 90% de seguridad."],
   ["Pasan de 10 evaluaciones","De 10 evaluaciones que compras, cuántas se pasan."],
   ["Retiran de 10 fondeadas","De 10 cuentas que ya pasaron, cuántas cobran al menos un retiro."],
   ["Días hasta cobrar (evaluación + fondeada)","Días para pasar la evaluación + días en la fondeada hasta el 1.er retiro."],
@@ -1226,7 +1225,7 @@ function rkUni(body){
       +'<div class="rku-f"><label for="rkuTam">Tamaño</label><select id="rkuTam" data-k="tam"><option value="">Todos los tamaños</option>'+tams.map(t=>'<option value="'+t+'">'+kfmt(t)+' ('+cnt("tam",String(t))+')</option>').join("")+'</select><div class="sub">Tamaño de la cuenta (saldo inicial).</div></div>'
       +'<div class="rku-f"><label for="rkuFirma">Firma</label><select id="rkuFirma" data-k="firma"><option value="">Todas las firmas</option>'+firmas.map(f=>'<option value="'+esc(f)+'">'+esc(f)+' ('+cnt("firma",f)+')</option>').join("")+'</select><div class="sub">Solo las cuentas de una empresa.</div></div>'
       +'<div class="rku-cnt sub">Toca el título de una columna para ordenar por ella (otra vez = al revés).</div></div>'
-      +'<div class="card rku-tabla"><div class="table-wrap rku-wrap"><table class="rku"><thead><tr>'+RKU_COLS.map((c,i)=>'<th'+(i>1&&i<16?' class="n"':'')+(c[1]?' title="'+esc(c[1])+'"':'')+' data-ci="'+i+'">'+c[0]+'</th>').join("")+'</tr></thead><tbody></tbody></table></div></div>';
+      +'<div class="card rku-tabla"><div class="table-wrap rku-wrap"><table class="rku"><thead><tr>'+RKU_COLS.map((c,i)=>'<th'+(i>1&&i<15?' class="n"':'')+(c[1]?' title="'+esc(c[1])+'"':'')+' data-ci="'+i+'">'+c[0]+'</th>').join("")+'</tr></thead><tbody></tbody></table></div></div>';
     const tb=el.querySelector("tbody"); filas.forEach(r=>tb.appendChild(r));
     if(como){ const c=document.createElement("div"); c.className="card"; c.appendChild(como); el.insertBefore(c,el.querySelector(".rku-tabla").nextSibling); }
     el.querySelector("#rkuTog").addEventListener("click",()=>{ const f=el.querySelector("#rkuFil"), b=el.querySelector("#rkuTog"); f.hidden=!f.hidden; b.setAttribute("aria-expanded",String(!f.hidden)); b.classList.toggle("on",!f.hidden); });
@@ -1237,7 +1236,7 @@ function rkUni(body){
     el.querySelector("#rkuQ").addEventListener("input",e=>{ rkF.q=e.target.value; rkUniFiltrar(); });
     el.querySelector("#rkuReset").addEventListener("click",()=>{ Object.keys(rkF).forEach(k=>rkF[k]=""); el.querySelector("#rkuQ").value=""; el.querySelectorAll("select[data-k]").forEach(s=>s.value="");
       el.querySelectorAll(".rku-seg").forEach(g=>g.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.v===""))); rkUniFiltrar(); });
-    el.querySelectorAll("th[data-ci]").forEach(th=>{ const ci=+th.dataset.ci; if(ci===0||ci===16) return; th.style.cursor="pointer";
+    el.querySelectorAll("th[data-ci]").forEach(th=>{ const ci=+th.dataset.ci; if(ci===0||ci===15) return; th.style.cursor="pointer";
       th.addEventListener("click",()=>{ rkOrd=(rkOrd.ci===ci)?{ci,asc:!rkOrd.asc}:{ci,asc:ci===1}; rkUniOrdenar(); }); });
     rkUniOrdenar();
   }
