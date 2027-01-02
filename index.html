@@ -420,6 +420,7 @@
   .rku-seg button .sub{font-size:11px}
   .rku-seg button.on{background:var(--accent-bg);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
   .rku-f select,.rku-f input{width:100%;box-sizing:border-box;min-height:36px;background:var(--card2);color:var(--ink);border:1px solid var(--line2);border-radius:10px;padding:6px 10px;font-size:14px}
+  .rku-nums{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px 16px;border-top:1px solid var(--line);padding-top:12px}
   .rku-cnt{grid-column:1/-1;font-size:12.5px;border-top:1px solid var(--line);padding-top:10px}
   /* barra compacta arriba del ranking: buscar + botón de filtros (los filtros se esconden) */
   .rku-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 12px}
@@ -1170,7 +1171,7 @@ function tab(id){
    RANKING DE FIRMAS (lo genera el análisis de empresas de fondeo; dueño: users/{uid}/ranking/actual · invitado: shared/{token}-ranking)
 ========================================================= */
 let rkModo="uni", rkData=null, rkSimCuenta=null;
-const rkF={q:"",mk:"",fz:"",dd:"",tp:"",tam:"",firma:""}; let rkOrd={ci:3,asc:false};   // filtros y orden del ranking único (29-dic-2026)
+const rkF={q:"",mk:"",fz:"",dd:"",tp:"",tam:"",firma:"",real:"",cabe:"",cap:"",pmin:"",xmin:"",rmin:"",dmax:""}; let rkOrd={ci:3,asc:false};   // filtros y orden del ranking único (29-dic-2026)
 function rkSim(id){ rkSimCuenta=id; rkModo="sim"; renderRanking().then(()=>{ const s=document.getElementById("rkSw"); if(s) s.scrollIntoView({behavior:"smooth",block:"start"}); }); }   // botón 🧪 de cada cuenta del ranking
 async function renderRanking(){
   const $=s=>document.getElementById(s), body=$("rkBody");
@@ -1192,6 +1193,8 @@ const RKU_COLS=[["#",""],
   ["Generas por cada $1 que pagas","Lo que te llega en retiros (ya con el split de la firma) por cada dólar que gastas en evaluaciones."],
   ["Capital para recuperar la inversión (90%)","Lo que cuesta el lote de evaluaciones con el que, con 90% de probabilidad, lo que cobras entre todas cubre lo que pagaste por todas (cuentas escalonadas). nunca = la cuenta pierde dinero."],
   ["Días para recuperar la inversión","El día (operado, contando la evaluación) en que lo que te llega en retiros, en promedio, ya cubre lo que pagaste por las evaluaciones. De ahí en adelante todo es ganancia. nunca = la cuenta pierde dinero."],
+  ["Nasdaq real por cada $1 (encadenado)","La misma cuenta probada con precios reales del Nasdaq de los últimos 36 meses: cada mes compras el lote que la firma te deja y todas las fondeadas operan encadenadas (la siguiente entra donde salió la anterior, misma dirección). 🟢 coincide con la matemática (±20%), 🔵 mejor, 🟠 peor."],
+  ["¿Cabe en los límites de la firma?","Si el lote del capital para recuperar la inversión cabe en lo que la firma deja: compras al mes, evaluaciones activas y fondeadas a la vez. Si no cabe, dice con cuántas evaluaciones al mes sí cabe."],
   ["Pasan de 10 evaluaciones","De 10 evaluaciones que compras, cuántas se pasan."],
   ["Retiran de 10 fondeadas","De 10 cuentas que ya pasaron, cuántas cobran al menos un retiro."],
   ["Días para pasar","Días operados en promedio para pasar la evaluación."],
@@ -1205,7 +1208,16 @@ const RKU_FIL=[
   {k:"mk",lab:"Mercado",ops:[["","Todos"],["fut","Futuros"],["cfd","CFD"]],txt:"Futuros = NQ/MNQ por contratos. CFD = US100 y otros por lotes."},
   {k:"fz",lab:"Evaluación",ops:[["","Todas"],["1","1 fase"],["2","2 fases"],["3","3 fases"],["d","Directa"]],txt:"Cuántas fases hay que pasar antes de la fondeada. Directa = se compra ya fondeada, sin evaluación."},
   {k:"dd",lab:"Drawdown de la fondeada",ops:[["","Todos"],["eod","EOD"],["intra","Intradía"],["static","Estático"]],txt:"EOD: el piso sube solo con el saldo al cierre del día. Intradía: sube con el punto más alto, incluso dentro del trade (más difícil). Estático: el piso nunca sube."},
-  {k:"tp",lab:"Tipo de fondeada",ops:[["","Todas"],["g","🎯 Día grande"],["c","🪜 Días chicos"]],txt:"Según la estrategia sugerida. Día grande: el plan tiene un día con objetivo igual o mayor que todo el drawdown (cobran pocas, pero dejan mucho). Días chicos: sube de a poco (cobran más cuentas y más rápido)."}];
+  {k:"tp",lab:"Tipo de fondeada",ops:[["","Todas"],["g","🎯 Día grande"],["c","🪜 Días chicos"]],txt:"Según la estrategia sugerida. Día grande: el plan tiene un día con objetivo igual o mayor que todo el drawdown (cobran pocas, pero dejan mucho). Días chicos: sube de a poco (cobran más cuentas y más rápido)."},
+  {k:"real",lab:"Nasdaq real",ops:[["","Todas"],["ok","🟢 Coincide"],["mejor","🔵 Mejor"],["peor","🟠 Peor"]],txt:"Comparado con la matemática, probado con precios reales del Nasdaq (encadenado)."},
+  {k:"cabe",lab:"Límites de la firma",ops:[["","Todas"],["1","✅ Cabe"],["0","⚠️ No cabe"]],txt:"Si el lote para recuperar la inversión cabe en lo que la firma deja comprar y tener a la vez."}];
+// filtros de números (2-ene-2027): k = clave en rkF, ci = columna, cmp = "max" (valor ≤) o "min" (valor ≥)
+const RKU_NUM=[
+  {k:"cap",ci:5,cmp:"max",lab:"Tengo $",ph:"ej. 2000",txt:"Solo las cuentas cuyo capital para recuperar la inversión cabe en tu dinero."},
+  {k:"pmin",ci:3,cmp:"min",lab:"Puntuación mínima",ph:"ej. 7",txt:"De 1 a 10."},
+  {k:"xmin",ci:4,cmp:"min",lab:"Mínimo por cada $1",ph:"ej. 3",txt:"Lo que generas por cada $1 (matemática)."},
+  {k:"rmin",ci:7,cmp:"min",lab:"Mínimo por cada $1 en el Nasdaq real",ph:"ej. 2",txt:"Lo mismo, pero con precios reales."},
+  {k:"dmax",ci:6,cmp:"max",lab:"Máximo de días para recuperar",ph:"ej. 60",txt:"Días operados hasta recuperar lo que pagaste."}];
 function rkUni(body){
   if(!rkData._uni){
     const T=(rkData.tam_html||"")+(rkData.cfd_html||"");
@@ -1224,8 +1236,9 @@ function rkUni(body){
       +RKU_FIL.map(f=>'<div class="rku-f"><label>'+f.lab+'</label><div class="rku-seg" data-k="'+f.k+'">'+f.ops.map(o=>'<button type="button" data-v="'+o[0]+'"'+(o[0]===""?' class="on"':'')+'>'+o[1]+(o[0]?' <span class="sub">'+cnt(f.k,o[0])+'</span>':'')+'</button>').join("")+'</div><div class="sub">'+f.txt+'</div></div>').join("")
       +'<div class="rku-f"><label for="rkuTam">Tamaño</label><select id="rkuTam" data-k="tam"><option value="">Todos los tamaños</option>'+tams.map(t=>'<option value="'+t+'">'+kfmt(t)+' ('+cnt("tam",String(t))+')</option>').join("")+'</select><div class="sub">Tamaño de la cuenta (saldo inicial).</div></div>'
       +'<div class="rku-f"><label for="rkuFirma">Firma</label><select id="rkuFirma" data-k="firma"><option value="">Todas las firmas</option>'+firmas.map(f=>'<option value="'+esc(f)+'">'+esc(f)+' ('+cnt("firma",f)+')</option>').join("")+'</select><div class="sub">Solo las cuentas de una empresa.</div></div>'
-      +'<div class="rku-cnt sub">Toca el título de una columna para ordenar por ella (otra vez = al revés).</div></div>'
-      +'<div class="card rku-tabla"><div class="table-wrap rku-wrap"><table class="rku"><thead><tr>'+RKU_COLS.map((c,i)=>'<th'+(i>1&&i<15?' class="n"':'')+(c[1]?' title="'+esc(c[1])+'"':'')+' data-ci="'+i+'">'+c[0]+'</th>').join("")+'</tr></thead><tbody></tbody></table></div></div>';
+      +'<div class="rku-nums">'+RKU_NUM.map(f=>'<div class="rku-f"><label for="rkuN_'+f.k+'">'+f.lab+'</label><input id="rkuN_'+f.k+'" type="number" inputmode="decimal" min="0" step="any" data-k="'+f.k+'" placeholder="'+f.ph+'"><div class="sub">'+f.txt+'</div></div>').join("")+'</div>'
+      +'<div class="rku-cnt sub">Los filtros se combinan: solo quedan las cuentas que cumplen todos. Toca el título de una columna para ordenar por ella (otra vez = al revés).</div></div>'
+      +'<div class="card rku-tabla"><div class="table-wrap rku-wrap"><table class="rku"><thead><tr>'+RKU_COLS.map((c,i)=>'<th'+(i>1&&i<RKU_COLS.length-1?' class="n"':'')+(c[1]?' title="'+esc(c[1])+'"':'')+' data-ci="'+i+'">'+c[0]+'</th>').join("")+'</tr></thead><tbody></tbody></table></div></div>';
     const tb=el.querySelector("tbody"); filas.forEach(r=>tb.appendChild(r));
     if(como){ const c=document.createElement("div"); c.className="card"; c.appendChild(como); el.insertBefore(c,el.querySelector(".rku-tabla").nextSibling); }
     el.querySelector("#rkuTog").addEventListener("click",()=>{ const f=el.querySelector("#rkuFil"), b=el.querySelector("#rkuTog"); f.hidden=!f.hidden; b.setAttribute("aria-expanded",String(!f.hidden)); b.classList.toggle("on",!f.hidden); });
@@ -1234,9 +1247,10 @@ function rkUni(body){
     el.querySelectorAll(".rku-seg").forEach(g=>g.addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; rkF[g.dataset.k]=b.dataset.v; g.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b)); rkUniFiltrar(); }));
     el.querySelectorAll("select[data-k]").forEach(s=>s.addEventListener("change",()=>{ rkF[s.dataset.k]=s.value; rkUniFiltrar(); }));
     el.querySelector("#rkuQ").addEventListener("input",e=>{ rkF.q=e.target.value; rkUniFiltrar(); });
-    el.querySelector("#rkuReset").addEventListener("click",()=>{ Object.keys(rkF).forEach(k=>rkF[k]=""); el.querySelector("#rkuQ").value=""; el.querySelectorAll("select[data-k]").forEach(s=>s.value="");
+    el.querySelectorAll(".rku-nums input[data-k]").forEach(s=>s.addEventListener("input",()=>{ rkF[s.dataset.k]=s.value; rkUniFiltrar(); }));
+    el.querySelector("#rkuReset").addEventListener("click",()=>{ Object.keys(rkF).forEach(k=>rkF[k]=""); el.querySelector("#rkuQ").value=""; el.querySelectorAll("select[data-k],.rku-nums input").forEach(s=>s.value="");
       el.querySelectorAll(".rku-seg").forEach(g=>g.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.v===""))); rkUniFiltrar(); });
-    el.querySelectorAll("th[data-ci]").forEach(th=>{ const ci=+th.dataset.ci; if(ci===0||ci===15) return; th.style.cursor="pointer";
+    el.querySelectorAll("th[data-ci]").forEach(th=>{ const ci=+th.dataset.ci; if(ci===0||ci===RKU_COLS.length-1) return; th.style.cursor="pointer";
       th.addEventListener("click",()=>{ rkOrd=(rkOrd.ci===ci)?{ci,asc:!rkOrd.asc}:{ci,asc:ci===1}; rkUniOrdenar(); }); });
     rkUniOrdenar();
   }
@@ -1259,11 +1273,14 @@ function rkUniFiltrar(){
   const U=rkData&&rkData._uni; if(!U) return;
   const norm=t=>(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
   const q=norm(rkF.q.trim()); let n=0;
+  const nums=RKU_NUM.filter(f=>rkF[f.k]!==""&&!isNaN(parseFloat(rkF[f.k]))).map(f=>({ci:f.ci,cmp:f.cmp,v:parseFloat(rkF[f.k])}));
+  const okNum=r=>nums.every(f=>{ const c=r.cells[f.ci], s=c&&c.dataset.v; if(s===""||s==null) return false; const x=parseFloat(s); return f.cmp==="max"?x<=f.v:x>=f.v; });
   U.filas.forEach(r=>{ const d=r.dataset;
-    const ok=(!rkF.mk||d.mk===rkF.mk)&&(!rkF.fz||d.fz===rkF.fz)&&(!rkF.dd||d.dd===rkF.dd)&&(!rkF.tp||d.tp===rkF.tp)&&(!rkF.tam||d.tam===rkF.tam)&&(!rkF.firma||d.firma===rkF.firma)&&(!q||norm(r.cells[1].textContent).includes(q));
+    const ok=(!rkF.mk||d.mk===rkF.mk)&&(!rkF.fz||d.fz===rkF.fz)&&(!rkF.dd||d.dd===rkF.dd)&&(!rkF.tp||d.tp===rkF.tp)&&(!rkF.tam||d.tam===rkF.tam)&&(!rkF.firma||d.firma===rkF.firma)
+      &&(!rkF.real||d.real===rkF.real)&&(!rkF.cabe||d.cabe===rkF.cabe)&&okNum(r)&&(!q||norm(r.cells[1].textContent).includes(q));
     r.style.display=ok?"":"none"; if(ok){ n++; r.cells[0].textContent=n; } });
   const s=U.el.querySelector("#rkuN"); if(s) s.innerHTML='<b>'+n+'</b> de '+U.filas.length+' cuentas';
-  const act=["mk","fz","dd","tp","tam","firma"].filter(k=>rkF[k]).length, a=U.el.querySelector("#rkuAct");   // cuántos filtros hay puestos
+  const act=["mk","fz","dd","tp","tam","firma","real","cabe"].filter(k=>rkF[k]).length+nums.length, a=U.el.querySelector("#rkuAct");   // cuántos filtros hay puestos
   if(a){ a.hidden=!act; a.textContent=act; }
   const rs=U.el.querySelector("#rkuReset"); if(rs) rs.hidden=!(act||q);
 }
